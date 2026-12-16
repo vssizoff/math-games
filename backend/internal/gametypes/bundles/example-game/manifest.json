@@ -1,0 +1,29 @@
+{
+  "id": "example-game",
+  "name": "Пример: командный раунд",
+  "version": "1.0.0",
+  "description": "Демонстрационная игра: раунды, абсолютные баллы за попытки, штраф за неудачные попытки, таймер раунда и автоматическое завершение после последнего раунда.",
+  "logic": {
+    "runtime": "lua-5.1",
+    "entrypoint": "logic/main.lua"
+  },
+  "frontend": {
+    "class": "frontend/Class.vue",
+    "presenter": "frontend/Presenter.vue",
+    "settings": "frontend/Settings.vue",
+    "tabs": [
+      {
+        "id": "rules",
+        "title": "Правила",
+        "component": "frontend/tabs/RulesTab.vue",
+        "placement": "append"
+      }
+    ]
+  },
+  "scoring": {
+    "interface": "universal",
+    "quickScores": [1, 2, 3, 5, 10],
+    "allowFailed": true,
+    "defaultTeamCount": 4
+  }
+}

@@ -1,0 +1,16 @@
+# Secrets and local configuration
+.env
+.env.local
+
+# Build artifacts and local data
+backend/data/
+frontend/dist/
+frontend/node_modules/
+node_modules/
+*.test
+*.out
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
