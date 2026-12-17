@@ -2,6 +2,7 @@ package luaengine
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"time"
 
@@ -19,9 +20,11 @@ type callState struct {
 	origSettings     any
 	settingsSet      bool
 	allowSettingsSet bool
+	allowTaskCreate  bool
 	finished         bool
 	events           []EmittedEvent
 	timers           []TimerOp
+	taskCreates      []TaskCreate
 	timerOps         int
 	failMsg          string
 	logs             []LogEntry
@@ -270,6 +273,106 @@ func (e *Engine) buildContext(cs *callState) *lua.LTable {
 			row.RawSetString("title", lua.LString(tk.Title))
 			row.RawSetString("group_id", lua.LString(tk.GroupID))
 			row.RawSetString("position", lua.LNumber(tk.Position))
+			row.RawSetString("max_score", lua.LNumber(tk.MaxScore))
+			t.RawSetInt(i+1, row)
+		}
+		L.Push(t)
+		return 1
+	}))
+	ctx.RawGetString("tasks").(*lua.LTable).RawSetString("create", L.NewFunction(func(L *lua.LState) int {
+		if !cs.allowTaskCreate {
+			L.RaiseError("ctx.tasks.create is only allowed in on_create")
+			return 0
+		}
+		if len(cs.taskCreates) >= 500 {
+			L.RaiseError("ctx.tasks.create: too many tasks per callback (limit 500)")
+			return 0
+		}
+		spec := L.CheckTable(1)
+		titleVal := spec.RawGetString("title")
+		if titleVal == lua.LNil {
+			L.RaiseError("ctx.tasks.create: title is required")
+			return 0
+		}
+		title := strings.TrimSpace(lua.LVAsString(titleVal))
+		if title == "" || len([]rune(title)) > 300 {
+			L.RaiseError("ctx.tasks.create: title must be 1..300 characters")
+			return 0
+		}
+		groupID := ""
+		if gv := spec.RawGetString("group_id"); gv != lua.LNil {
+			groupID = strings.TrimSpace(lua.LVAsString(gv))
+		}
+		if groupID == "" {
+			for _, g := range cs.in.Groups {
+				if g.IsDefault {
+					groupID = g.ID
+					break
+				}
+			}
+			if groupID == "" && len(cs.in.Groups) > 0 {
+				groupID = cs.in.Groups[0].ID
+			}
+		}
+		knownGroup := false
+		for _, g := range cs.in.Groups {
+			if g.ID == groupID {
+				knownGroup = true
+				break
+			}
+		}
+		if !knownGroup {
+			L.RaiseError("ctx.tasks.create: unknown group_id %q", groupID)
+			return 0
+		}
+		maxScore := 0
+		if mv := spec.RawGetString("max_score"); mv != lua.LNil {
+			num, ok := mv.(lua.LNumber)
+			if !ok || float64(num) != math.Trunc(float64(num)) || num < 0 || num > 1000000 {
+				L.RaiseError("ctx.tasks.create: max_score must be an integer in 0..1000000")
+				return 0
+			}
+			maxScore = int(num)
+		}
+		position := -1
+		if pv := spec.RawGetString("position"); pv != lua.LNil {
+			num, ok := pv.(lua.LNumber)
+			if !ok || float64(num) != math.Trunc(float64(num)) || num < 0 || num > 1000000 {
+				L.RaiseError("ctx.tasks.create: position must be a non-negative integer")
+				return 0
+			}
+			position = int(num)
+		}
+		if position < 0 {
+			maxPos := -1
+			for _, tk := range cs.in.Tasks {
+				if tk.Position > maxPos {
+					maxPos = tk.Position
+				}
+			}
+			for _, tc := range cs.taskCreates {
+				if tc.Position > maxPos {
+					maxPos = tc.Position
+				}
+			}
+			position = maxPos + 1
+		}
+		cs.taskCreates = append(cs.taskCreates, TaskCreate{Title: title, GroupID: groupID, Position: position, MaxScore: maxScore})
+		return 0
+	}))
+
+	ctx.RawSetString("attempts", L.NewTable())
+	ctx.RawGetString("attempts").(*lua.LTable).RawSetString("list", L.NewFunction(func(L *lua.LState) int {
+		t := L.NewTable()
+		for i, a := range cs.in.Attempts {
+			row := L.NewTable()
+			row.RawSetString("seq", lua.LNumber(a.Seq))
+			row.RawSetString("id", lua.LString(a.ID))
+			row.RawSetString("team_id", lua.LString(a.TeamID))
+			row.RawSetString("task_id", lua.LString(a.TaskID))
+			row.RawSetString("score", lua.LNumber(a.Score))
+			row.RawSetString("outcome", lua.LString(a.Outcome))
+			row.RawSetString("created_at_ms", lua.LNumber(a.CreatedAtMs))
 			t.RawSetInt(i+1, row)
 		}
 		L.Push(t)

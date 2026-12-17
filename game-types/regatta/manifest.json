@@ -1,0 +1,30 @@
+{
+  "id": "regatta",
+  "name": "Регата",
+  "version": "1.0.0",
+  "description": "Командная игра по раундам: в каждом раунде три задачи А, Г и Л с ограничением времени и максимальным баллом; результаты публикуются по раундам.",
+  "logic": {
+    "runtime": "lua-5.1",
+    "entrypoint": "logic/main.lua"
+  },
+  "frontend": {
+    "class": "frontend/Class.vue",
+    "presenter": "frontend/Presenter.vue",
+    "settings": "frontend/Settings.vue",
+    "tabs": [
+      {
+        "id": "scoring",
+        "title": "Оценивание",
+        "component": "frontend/tabs/ScoringTab.vue",
+        "placement": "replace-default",
+        "target": "scoring"
+      }
+    ]
+  },
+  "scoring": {
+    "interface": "custom",
+    "quickScores": [1, 2, 3, 5, 10],
+    "allowFailed": false,
+    "defaultTeamCount": 4
+  }
+}

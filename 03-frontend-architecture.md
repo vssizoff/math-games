@@ -86,7 +86,7 @@ frontend/src/
 │   ├── components/
 │   │   ├── AppShell.vue
 │   │   ├── PresenterShell.vue
-│   │   ├── UniversalScoringDialog.vue
+│   │   ├── UniversalScoringTab.vue
 │   │   ├── MaterialsDialog.vue
 │   │   ├── ConfirmDialog.vue
 │   │   ├── ConnectionStatus.vue
@@ -223,7 +223,7 @@ export const gameTypes = {
 
 ### 9.1. Universal mode
 
-Ядро предоставляет `UniversalScoringDialog.vue`, который может использоваться типом игры.
+Ядро предоставляет вкладку оценивания «Оценивание» (вторая по порядку после «Игра») со встроенным универсальным интерфейсом `UniversalScoringTab.vue`. Тип игры может заменить её своим компонентом через `replace-default` для вкладки `scoring`.
 
 Ожидаемые поля:
 

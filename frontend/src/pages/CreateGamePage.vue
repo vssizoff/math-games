@@ -142,7 +142,7 @@ async function submit() {
         <div class="stack">
           <label class="field">
             Название игры
-            <input v-model="name" type="text" maxlength="200" placeholder="Например: Разминка 10А" :disabled="creating" />
+            <input v-model="name" type="text" maxlength="200" placeholder="Например: ЗМШ 26 9 классы" :disabled="creating" />
           </label>
           <label class="field">
             Тип игры

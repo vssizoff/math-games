@@ -19,6 +19,7 @@ export interface ResolvedTab {
 
 const DEFAULT_TABS: ResolvedTab[] = [
   { id: 'game', title: 'Игра', component: null, default: true },
+  { id: 'scoring', title: 'Оценивание', component: null, default: true },
   { id: 'history', title: 'История', component: null, default: true },
   { id: 'presenters', title: 'Ведущие', component: null, default: true },
   { id: 'settings', title: 'Настройки', component: null, default: true },

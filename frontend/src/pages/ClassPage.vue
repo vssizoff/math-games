@@ -135,6 +135,7 @@ onBeforeUnmount(() => {
           :revision="classView.revision"
           :events="events"
           :ws-status="status"
+          :server-time="classView.server_time"
         />
 
         <div v-if="typeEntry" class="row" style="margin-top: 22px; opacity: 0.75">

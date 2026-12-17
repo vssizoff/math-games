@@ -399,7 +399,7 @@ func (s *Session) execute(ctx context.Context, opts ExecuteOptions, restoring bo
 		return nil, ErrGameFinished
 	}
 
-	teams, tasks, groups, err := loadReadOnlyData(ctx, db, s.a.gameID)
+	teams, tasks, groups, attempts, err := loadReadOnlyData(ctx, db, s.a.gameID)
 	if err != nil {
 		return nil, err
 	}
@@ -411,6 +411,7 @@ func (s *Session) execute(ctx context.Context, opts ExecuteOptions, restoring bo
 		Teams:        teams,
 		Tasks:        tasks,
 		Groups:       groups,
+		Attempts:     attempts,
 		Now:          now,
 	}
 	lr, callErr := s.a.engine.Call(ctx, opts.Callback, in, opts.Args, luaengine.CallOptions{
@@ -626,61 +627,87 @@ func (s *Session) setRuntimeError(ctx context.Context, msg string) {
 	_, _ = s.m.db.Exec(ctx, `UPDATE games SET runtime_error = $2, runtime_error_at = now(), updated_at = now() WHERE id = $1`, s.a.gameID, msg)
 }
 
-func loadReadOnlyData(ctx context.Context, q Querier, gameID uuid.UUID) ([]luaengine.Team, []luaengine.Task, []luaengine.Group, error) {
+func loadReadOnlyData(ctx context.Context, q Querier, gameID uuid.UUID) ([]luaengine.Team, []luaengine.Task, []luaengine.Group, []luaengine.Attempt, error) {
 	var teams []luaengine.Team
 	rows, err := q.Query(ctx, `SELECT id::text, number, active FROM teams WHERE game_id = $1 ORDER BY number`, gameID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var t luaengine.Team
 		if err := rows.Scan(&t.ID, &t.Number, &t.Active); err != nil {
 			rows.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		teams = append(teams, t)
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return nil, nil, nil, rows.Err()
+		return nil, nil, nil, nil, rows.Err()
 	}
 
 	var tasks []luaengine.Task
-	rows, err = q.Query(ctx, `SELECT id::text, title, group_id::text, position FROM tasks WHERE game_id = $1 AND deleted_at IS NULL ORDER BY position, created_at`, gameID)
+	rows, err = q.Query(ctx, `SELECT id::text, title, group_id::text, position, max_score FROM tasks WHERE game_id = $1 AND deleted_at IS NULL ORDER BY position, created_at`, gameID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var t luaengine.Task
-		if err := rows.Scan(&t.ID, &t.Title, &t.GroupID, &t.Position); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.GroupID, &t.Position, &t.MaxScore); err != nil {
 			rows.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		tasks = append(tasks, t)
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return nil, nil, nil, rows.Err()
+		return nil, nil, nil, nil, rows.Err()
 	}
 
 	var groups []luaengine.Group
 	rows, err = q.Query(ctx, `SELECT id::text, name, is_default FROM task_groups WHERE game_id = $1 ORDER BY is_default DESC, created_at`, gameID)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	for rows.Next() {
 		var g luaengine.Group
 		if err := rows.Scan(&g.ID, &g.Name, &g.IsDefault); err != nil {
 			rows.Close()
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		groups = append(groups, g)
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return nil, nil, nil, rows.Err()
+		return nil, nil, nil, nil, rows.Err()
 	}
-	return teams, tasks, groups, nil
+
+	// Only non-cancelled attempts are exposed to Lua. Ordering by seq gives a
+	// stable "last attempt wins" definition without duplicating results in state.
+	var attempts []luaengine.Attempt
+	rows, err = q.Query(ctx, `
+		SELECT seq, id::text, team_id::text, task_id::text, score, outcome, created_at
+		FROM attempts
+		WHERE game_id = $1 AND cancelled_at IS NULL
+		ORDER BY seq`, gameID)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	for rows.Next() {
+		var a luaengine.Attempt
+		var createdAt time.Time
+		if err := rows.Scan(&a.Seq, &a.ID, &a.TeamID, &a.TaskID, &a.Score, &a.Outcome, &createdAt); err != nil {
+			rows.Close()
+			return nil, nil, nil, nil, err
+		}
+		a.CreatedAtMs = createdAt.UnixMilli()
+		attempts = append(attempts, a)
+	}
+	rows.Close()
+	if rows.Err() != nil {
+		return nil, nil, nil, nil, rows.Err()
+	}
+	return teams, tasks, groups, attempts, nil
 }
 
 func logLuaLogs(logger *slog.Logger, lr *luaengine.Result, gameID uuid.UUID, typeID, callback string, actorID *uuid.UUID) {

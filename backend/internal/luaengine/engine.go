@@ -34,6 +34,26 @@ type Task struct {
 	Title    string `json:"title"`
 	GroupID  string `json:"group_id"`
 	Position int    `json:"position"`
+	MaxScore int    `json:"max_score"`
+}
+
+// Attempt is a read-only view of a non-cancelled core attempt available to Lua.
+type Attempt struct {
+	Seq         int64   `json:"seq"`
+	ID          string  `json:"id"`
+	TeamID      string  `json:"team_id"`
+	TaskID      string  `json:"task_id"`
+	Score       float64 `json:"score"`
+	Outcome     string  `json:"outcome"`
+	CreatedAtMs int64   `json:"created_at_ms"`
+}
+
+// TaskCreate is a task provisioning request staged by Lua (allowed in on_create).
+type TaskCreate struct {
+	Title    string `json:"title"`
+	GroupID  string `json:"group_id"`
+	Position int    `json:"position"`
+	MaxScore int    `json:"max_score"`
 }
 
 type Group struct {
@@ -51,6 +71,7 @@ type Input struct {
 	Teams        []Team
 	Tasks        []Task
 	Groups       []Group
+	Attempts     []Attempt
 	Now          time.Time
 }
 
@@ -62,6 +83,8 @@ type CallOptions struct {
 	Optional bool
 	// AllowSettingsSet permits ctx.settings.set in this callback.
 	AllowSettingsSet bool
+	// AllowTaskCreate permits ctx.tasks.create (used by on_create to provision tasks via core).
+	AllowTaskCreate bool
 }
 
 // Result contains the staged effects of a successful callback.
@@ -77,6 +100,7 @@ type Result struct {
 	FinishedChanged bool
 	Events          []EmittedEvent
 	Timers          []TimerOp
+	TaskCreates     []TaskCreate
 	Logs            []LogEntry
 	Value           any
 }
@@ -311,6 +335,7 @@ func (e *Engine) Call(parent context.Context, callback string, in Input, args []
 		origSettings:     settingsVal,
 		finished:         in.Finished,
 		allowSettingsSet: opts.AllowSettingsSet,
+		allowTaskCreate:  opts.AllowTaskCreate,
 	}
 
 	top := e.L.GetTop()
@@ -395,5 +420,6 @@ func (e *Engine) Call(parent context.Context, callback string, in Input, args []
 	}
 	out.Events = cs.events
 	out.Timers = cs.timers
+	out.TaskCreates = cs.taskCreates
 	return out, nil
 }

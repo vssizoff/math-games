@@ -138,7 +138,7 @@ func (s *Service) CreateGame(ctx context.Context, user *auth.User, in CreateGame
 
 	lr, err := eng.Call(ctx, "on_create", luaengine.Input{
 		BaseRevision: 0, State: []byte("{}"), Settings: settingsBytes, Teams: teamRows, Groups: groups, Now: now,
-	}, []any{settingsVal}, luaengine.CallOptions{AllowSettingsSet: true})
+	}, []any{settingsVal}, luaengine.CallOptions{AllowSettingsSet: true, AllowTaskCreate: true})
 	if err != nil {
 		var biz *luaengine.BusinessError
 		if !errors.As(err, &biz) {
@@ -154,6 +154,9 @@ func (s *Service) CreateGame(ctx context.Context, user *auth.User, in CreateGame
 	}
 	if len(lr.Events) > s.Limits.MaxEvents {
 		return nil, newErr(500, "lua_error", "Игровая логика создала слишком много событий")
+	}
+	if len(lr.TaskCreates) > 500 {
+		return nil, newErr(500, "lua_error", "Игровая логика создала слишком много задач")
 	}
 
 	effectiveSettings := settingsBytes
@@ -191,6 +194,22 @@ func (s *Service) CreateGame(ctx context.Context, user *auth.User, in CreateGame
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO task_groups (id, game_id, name, is_default) VALUES ($1, $2, $3, true)`, defaultGroupID, gameID, DefaultGroupName); err != nil {
 		return nil, err
+	}
+	for _, tc := range lr.TaskCreates {
+		groupID, err := uuid.Parse(tc.GroupID)
+		if err != nil || groupID != defaultGroupID {
+			return nil, newErr(500, "lua_error", "Игровая логика запросила задачу в неизвестной группе")
+		}
+		title := strings.TrimSpace(tc.Title)
+		if title == "" || tc.Position < 0 || tc.MaxScore < 0 {
+			return nil, newErr(500, "lua_error", "Игровая логика передала некорректные параметры задачи")
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO tasks (id, game_id, group_id, title, position, max_score, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`,
+			uuid.New(), gameID, groupID, title, tc.Position, tc.MaxScore, now); err != nil {
+			return nil, fmt.Errorf("insert provisioned task: %w", err)
+		}
 	}
 
 	w, err := runtime.NewTxWriter(ctx, tx, gameID, rev, now)

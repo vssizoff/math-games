@@ -30,6 +30,7 @@ type TaskDTO struct {
 	Title     string     `json:"title"`
 	GroupID   string     `json:"group_id"`
 	Position  int        `json:"position"`
+	MaxScore  int        `json:"max_score"`
 	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 }
@@ -204,7 +205,7 @@ func (s *Service) ListTasks(ctx context.Context, gameID, userID uuid.UUID, inclu
 		return nil, err
 	}
 
-	q := `SELECT id, title, group_id, position, deleted_at, created_at FROM tasks WHERE game_id = $1`
+	q := `SELECT id, title, group_id, position, max_score, deleted_at, created_at FROM tasks WHERE game_id = $1`
 	if !includeDeleted {
 		q += ` AND deleted_at IS NULL`
 	}
@@ -217,7 +218,7 @@ func (s *Service) ListTasks(ctx context.Context, gameID, userID uuid.UUID, inclu
 	for trows.Next() {
 		var id, gid uuid.UUID
 		var t TaskDTO
-		if err := trows.Scan(&id, &t.Title, &gid, &t.Position, &t.DeletedAt, &t.CreatedAt); err != nil {
+		if err := trows.Scan(&id, &t.Title, &gid, &t.Position, &t.MaxScore, &t.DeletedAt, &t.CreatedAt); err != nil {
 			return nil, err
 		}
 		t.ID = id.String()
@@ -508,8 +509,8 @@ func (s *Service) UpdateTask(ctx context.Context, gameID, userID, taskID uuid.UU
 	}
 	var t TaskDTO
 	var id, gid uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT id, title, group_id, position, created_at FROM tasks WHERE id = $1 AND game_id = $2 AND deleted_at IS NULL`, taskID, gameID).
-		Scan(&id, &t.Title, &gid, &t.Position, &t.CreatedAt)
+	err = tx.QueryRow(ctx, `SELECT id, title, group_id, position, max_score, created_at FROM tasks WHERE id = $1 AND game_id = $2 AND deleted_at IS NULL`, taskID, gameID).
+		Scan(&id, &t.Title, &gid, &t.Position, &t.MaxScore, &t.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, NotFound("task_not_found", "Задача не найдена")
 	}

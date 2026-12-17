@@ -20,7 +20,7 @@ const (
 )
 
 // DefaultTabIDs are the presenter shell tabs provided by the core frontend.
-var DefaultTabIDs = []string{"game", "history", "presenters", "settings", "state"}
+var DefaultTabIDs = []string{"game", "scoring", "history", "presenters", "settings", "state"}
 
 type Manifest struct {
 	ID          string          `json:"id"`

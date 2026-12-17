@@ -4,6 +4,10 @@ import Type0Class from '../../../game-types/example-game/frontend/Class.vue';
 import Type0Presenter from '../../../game-types/example-game/frontend/Presenter.vue';
 import Type0Settings from '../../../game-types/example-game/frontend/Settings.vue';
 import Type0Tab0 from '../../../game-types/example-game/frontend/tabs/RulesTab.vue';
+import Type1Class from '../../../game-types/regatta/frontend/Class.vue';
+import Type1Presenter from '../../../game-types/regatta/frontend/Presenter.vue';
+import Type1Settings from '../../../game-types/regatta/frontend/Settings.vue';
+import Type1Tab0 from '../../../game-types/regatta/frontend/tabs/ScoringTab.vue';
 
 export const gameTypes: GameTypeRegistry = {
   "example-game": {
@@ -20,6 +24,22 @@ export const gameTypes: GameTypeRegistry = {
     Settings: Type0Settings,
     tabs: [
       { id: "rules", title: "Правила", placement: "append", target: "", component: Type0Tab0 },
+    ],
+  },
+  "regatta": {
+    id: "regatta",
+    name: "Регата",
+    version: "1.0.0",
+    description: "Командная игра по раундам: в каждом раунде три задачи А, Г и Л с ограничением времени и максимальным баллом; результаты публикуются по раундам.",
+    scoringInterface: "custom",
+    quickScores: [1,2,3,5,10],
+    allowFailed: false,
+    defaultTeamCount: 4,
+    Class: Type1Class,
+    Presenter: Type1Presenter,
+    Settings: Type1Settings,
+    tabs: [
+      { id: "scoring", title: "Оценивание", placement: "replace-default", target: "scoring", component: Type1Tab0 },
     ],
   },
 };

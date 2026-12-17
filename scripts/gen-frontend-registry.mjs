@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 const typesDir = path.join(root, 'game-types');
 const outFile = path.join(root, 'frontend', 'src', 'generated', 'game-types.ts');
 
-const DEFAULT_TABS = ['game', 'history', 'presenters', 'settings', 'state'];
+const DEFAULT_TABS = ['game', 'scoring', 'history', 'presenters', 'settings', 'state'];
 const ID_RE = /^[a-z0-9][a-z0-9-]{1,62}$/;
 
 function fail(msg) {

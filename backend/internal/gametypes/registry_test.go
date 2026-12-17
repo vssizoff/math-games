@@ -56,6 +56,7 @@ const validManifest = `{
     "settings": "frontend/Settings.vue",
     "tabs": [
       {"id": "extra", "title": "Extra", "component": "frontend/Extra.vue", "placement": "append"},
+      {"id": "scoring", "title": "Оценивание", "component": "frontend/Scoring.vue", "placement": "replace-default", "target": "scoring"},
       {"id": "history", "title": "H", "component": "frontend/History.vue", "placement": "replace-default", "target": "history"},
       {"id": "state", "title": "S", "placement": "remove-default", "target": "state"}
     ]
@@ -66,7 +67,7 @@ const validManifest = `{
 func makeTree(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	for _, f := range []string{"logic/main.lua", "frontend/Class.vue", "frontend/Presenter.vue", "frontend/Settings.vue", "frontend/Extra.vue", "frontend/History.vue"} {
+	for _, f := range []string{"logic/main.lua", "frontend/Class.vue", "frontend/Presenter.vue", "frontend/Settings.vue", "frontend/Extra.vue", "frontend/Scoring.vue", "frontend/History.vue"} {
 		p := filepath.Join(dir, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -84,7 +85,7 @@ func TestParseAndValidateValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if m.ID != "test-game" || m.Scoring.Interface != "custom" || len(m.Frontend.Tabs) != 3 {
+	if m.ID != "test-game" || m.Scoring.Interface != "custom" || len(m.Frontend.Tabs) != 4 {
 		t.Fatalf("unexpected manifest: %+v", m)
 	}
 	so := m.ScoringOptions()

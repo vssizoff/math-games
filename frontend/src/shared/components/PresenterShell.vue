@@ -31,7 +31,7 @@ import PresentersTab from './PresentersTab.vue';
 import SettingsTab from './SettingsTab.vue';
 import StateTab from './StateTab.vue';
 import ManageGamePanel from './ManageGamePanel.vue';
-import UniversalScoringDialog from './UniversalScoringDialog.vue';
+import UniversalScoringTab from './UniversalScoringTab.vue';
 
 const props = defineProps<{ gameId: string }>();
 
@@ -56,7 +56,6 @@ const revokeError = ref('');
 const loadError = ref('');
 const revoked = ref(false);
 const activeTab = ref('game');
-const scoringOpen = ref(false);
 const finishConfirm = ref(false);
 const finishing = ref(false);
 const copiedLink = ref(false);
@@ -387,21 +386,6 @@ async function confirmFinish() {
       </div>
 
       <template v-if="typeEntry">
-        <div v-if="game && game.scoring_mode === 'universal'" class="card tight" style="margin-bottom: 14px">
-          <div class="row between">
-            <div>
-              <strong>Универсальное оценивание</strong>
-              <div class="muted small">Попытка: команда + задача, абсолютный балл, scored/failed, блокировка пары и материалы.</div>
-            </div>
-            <div class="row">
-              <button class="btn primary" :disabled="!!game.finished" @click="scoringOpen = true">Оценивание (попытка)</button>
-            </div>
-          </div>
-        </div>
-        <div v-else-if="game && game.scoring_mode === 'custom'" class="alert info" style="margin-bottom: 14px">
-          Для этого типа игры используется собственный интерфейс оценивания (scoring_mode = custom).
-        </div>
-
         <div v-if="loadError" class="alert error" style="margin-bottom: 14px">{{ loadError }}</div>
 
         <template v-if="currentTab">
@@ -415,14 +399,16 @@ async function confirmFinish() {
               <ManageGamePanel />
             </div>
           </template>
+          <UniversalScoringTab v-else-if="currentTab.id === 'scoring' && game?.scoring_mode === 'universal'" />
+          <div v-else-if="currentTab.id === 'scoring'" class="alert info">
+            Для этого типа игры используется собственный интерфейс оценивания (scoring_mode = custom).
+          </div>
           <HistoryTab v-else-if="currentTab.id === 'history'" />
           <PresentersTab v-else-if="currentTab.id === 'presenters'" />
           <SettingsTab v-else-if="currentTab.id === 'settings'" :settings-component="typeEntry.Settings" />
           <StateTab v-else-if="currentTab.id === 'state'" />
         </template>
       </template>
-
-      <UniversalScoringDialog :open="scoringOpen" @close="scoringOpen = false" />
 
       <ConfirmDialog
         :open="finishConfirm"

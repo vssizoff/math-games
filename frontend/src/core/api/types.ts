@@ -159,6 +159,7 @@ export interface TaskDTO {
   title: string;
   group_id: string;
   position: number;
+  max_score: number;
   deleted_at?: string;
   created_at: string;
 }

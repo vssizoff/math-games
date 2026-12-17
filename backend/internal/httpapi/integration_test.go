@@ -413,8 +413,8 @@ func TestEndToEndCoreFlow(t *testing.T) {
 	resp = ts.request(admin, "GET", "/api/admin/game-types", nil)
 	expectStatus(t, resp, 200, "admin list types")
 	adminTypes := resp.Body["types"].([]any)
-	if len(adminTypes) != 2 {
-		t.Fatalf("expected 2 installed types (example-game + probe-game), got %d: %s", len(adminTypes), string(resp.Raw))
+	if len(adminTypes) != 3 {
+		t.Fatalf("expected 3 installed types (example-game + regatta + probe-game), got %d: %s", len(adminTypes), string(resp.Raw))
 	}
 	foundExample := false
 	for _, item := range adminTypes {

@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { usePresenterContext } from '@/core/tabs/contracts';
 import { errorMessage } from '@/core/api';
 import type { LockInfo } from '@/core/api';
 import MaterialsDialog from './MaterialsDialog.vue';
-
-const props = defineProps<{ open: boolean }>();
-const emit = defineEmits<{ (e: 'close'): void }>();
 
 const ctx = usePresenterContext();
 
@@ -21,11 +18,13 @@ const error = ref('');
 const actionId = ref<string>(genId());
 const lastCreatedId = ref<string | null>(null);
 
+const LOCK_RETRY_MS = 1000;
 const lockStatus = ref<'none' | 'acquiring' | 'held' | 'conflict' | 'error'>('none');
 const lockHolder = ref<LockInfo | null>(null);
 const lockError = ref('');
 let lockToken = 0;
 let heldKey: string | null = null;
+let lockRetryTimer: number | null = null;
 
 const materialsOpen = ref(false);
 
@@ -52,22 +51,56 @@ const canSubmit = computed(
 );
 const lockKey = computed(() => (teamId.value && taskId.value ? `${taskId.value}:${teamId.value}` : ''));
 
+function clearLockRetry() {
+  if (lockRetryTimer !== null) {
+    window.clearTimeout(lockRetryTimer);
+    lockRetryTimer = null;
+  }
+}
+
+function scheduleLockRetry(key: string) {
+  clearLockRetry();
+  lockRetryTimer = window.setTimeout(() => {
+    lockRetryTimer = null;
+    if (key !== lockKey.value || gameFinished.value) return;
+    if (lockStatus.value === 'held' || lockStatus.value === 'acquiring') return;
+    void acquireCurrent();
+  }, LOCK_RETRY_MS);
+}
+
 async function acquireCurrent() {
   const token = ++lockToken;
   const key = lockKey.value;
+  clearLockRetry();
   if (!key) {
     lockStatus.value = 'none';
     lockHolder.value = null;
+    lockError.value = '';
     return;
   }
   if (heldKey === key) {
     lockStatus.value = 'held';
     return;
   }
+  if (gameFinished.value) {
+    lockStatus.value = 'none';
+    lockHolder.value = null;
+    return;
+  }
   lockStatus.value = 'acquiring';
   lockHolder.value = null;
   lockError.value = '';
-  const res = await ctx.acquireLock(taskId.value, teamId.value);
+  let res;
+  try {
+    res = await ctx.acquireLock(taskId.value, teamId.value);
+  } catch (e) {
+    if (token !== lockToken || key !== lockKey.value) return;
+    lockStatus.value = 'error';
+    lockHolder.value = null;
+    lockError.value = errorMessage(e);
+    scheduleLockRetry(key);
+    return;
+  }
   if (token !== lockToken || key !== lockKey.value) {
     // Selection changed while waiting; release the stale lock if it was granted to us.
     if (res.ok) ctx.releaseLock(taskId.value, teamId.value);
@@ -76,13 +109,16 @@ async function acquireCurrent() {
   if (res.ok) {
     heldKey = key;
     lockStatus.value = 'held';
+    clearLockRetry();
   } else if (res.holder) {
     lockStatus.value = 'conflict';
     lockHolder.value = res.holder;
+    scheduleLockRetry(key);
   } else {
     lockStatus.value = 'error';
     lockHolder.value = null;
     lockError.value = res.error || 'Не удалось захватить блокировку';
+    scheduleLockRetry(key);
   }
 }
 
@@ -92,6 +128,8 @@ function currentTarget(): { task: string; team: string } | null {
 }
 
 function releaseHeld() {
+  clearLockRetry();
+  lockToken++;
   const target = currentTarget();
   if (target && heldKey === `${target.task}:${target.team}`) {
     ctx.releaseLock(target.task, target.team);
@@ -105,9 +143,11 @@ function releaseHeld() {
   heldKey = null;
   lockStatus.value = 'none';
   lockHolder.value = null;
+  lockError.value = '';
 }
 
-async function onSelectionChanged() {
+function onSelectionChanged() {
+  clearLockRetry();
   const target = currentTarget();
   const newKey = target ? `${target.task}:${target.team}` : '';
   if (heldKey && heldKey !== newKey) {
@@ -115,27 +155,10 @@ async function onSelectionChanged() {
     if (t && tm) ctx.releaseLock(t, tm);
     heldKey = null;
   }
-  await acquireCurrent();
+  void acquireCurrent();
 }
 
-watch(taskId, () => void onSelectionChanged());
-watch(teamId, () => void onSelectionChanged());
-
-watch(
-  () => props.open,
-  (open) => {
-    if (open) {
-      error.value = '';
-      lastCreatedId.value = null;
-      void ctx.refreshData();
-      if (taskId.value && teamId.value) void acquireCurrent();
-    } else {
-      lockToken++;
-      releaseHeld();
-      materialsOpen.value = false;
-    }
-  },
-);
+watch([taskId, teamId], () => onSelectionChanged());
 
 // Keep the panel consistent if the selected team becomes inactive or the task is deleted.
 watch(activeTeams, (teams) => {
@@ -147,6 +170,9 @@ watch(
     if (taskId.value && !tasks.some((t) => t.id === taskId.value)) taskId.value = '';
   },
 );
+watch(gameFinished, (finished) => {
+  if (finished) clearLockRetry();
+});
 
 function applyQuick(v: number) {
   score.value = v;
@@ -212,9 +238,14 @@ async function submit() {
   }
 }
 
-function close() {
-  emit('close');
-}
+onMounted(() => {
+  void ctx.refreshData();
+});
+
+onBeforeUnmount(() => {
+  releaseHeld();
+  materialsOpen.value = false;
+});
 
 const materialTargetType = computed<'game' | 'group' | 'task'>(() => (taskId.value ? 'task' : 'game'));
 const materialTargetId = computed<string | null>(() => (taskId.value ? taskId.value : null));
@@ -222,18 +253,19 @@ const materialTitle = computed(() => (selectedTask.value ? `Материалы �
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="close">
-    <div class="modal wide" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <div>
-          <h2>Оценивание попытки</h2>
-          <div class="muted small">Универсальный интерфейс: команда, задача, абсолютный балл и результат.</div>
-        </div>
-        <button class="btn small ghost" @click="close">✕</button>
-      </div>
+  <div class="stack universal-scoring-tab">
+    <div v-if="gameFinished" class="alert warning">Игра завершена — новые попытки недоступны.</div>
+    <div v-if="error" class="alert error">{{ error }}</div>
 
-      <div v-if="gameFinished" class="alert warning" style="margin-bottom: 12px">Игра завершена — новые попытки недоступны.</div>
-      <div v-if="error" class="alert error" style="margin-bottom: 12px">{{ error }}</div>
+    <section class="card">
+      <div class="section-title">
+        <div>
+          <h2 style="margin: 0">Оценивание попытки</h2>
+          <div class="muted small">
+            Универсальный интерфейс: команда, задача, абсолютный балл и результат. Каждое сохранение создаёт новую попытку.
+          </div>
+        </div>
+      </div>
 
       <div class="stack">
         <div class="form-grid">
@@ -265,15 +297,15 @@ const materialTitle = computed(() => (selectedTask.value ? `Материалы �
             <span v-if="lockStatus === 'held'" class="badge success">Блокировка у вас ({{ lockKey }})</span>
             <span v-else-if="lockStatus === 'acquiring'" class="badge warning">Захват блокировки…</span>
             <span v-else-if="lockStatus === 'conflict'" class="badge danger">
-              Занято: {{ lockHolder?.display_name || lockHolder?.username }} (вкладка {{ lockHolder?.tab_id }})
+              Занято: {{ lockHolder?.display_name || lockHolder?.username }} (вкладка {{ lockHolder?.tab_id }}) · повторяем автоматически
             </span>
-            <span v-else-if="lockStatus === 'error'" class="badge danger">{{ lockError }}</span>
+            <span v-else-if="lockStatus === 'error'" class="badge danger">{{ lockError }} · повторяем автоматически</span>
             <span v-else class="badge">Блокировка не захвачена</span>
           </div>
         </div>
-        <div v-if="lockStatus === 'conflict' || lockStatus === 'error'" class="row">
-          <button class="btn small" :disabled="!taskId || !teamId" @click="acquireCurrent">Повторить захват блокировки</button>
-          <span class="muted small">Пара «задача + команда» блокируется другим ведущим для предотвращения двойного оценивания.</span>
+        <div class="muted small">
+          Пара «задача + команда» блокируется другим ведущим для предотвращения двойного оценивания; при занятости захват
+          повторяется автоматически.
         </div>
 
         <div>
@@ -321,13 +353,12 @@ const materialTitle = computed(() => (selectedTask.value ? `Материалы �
         </div>
       </div>
 
-      <div class="modal-footer">
-        <button class="btn" @click="close">Отмена</button>
-        <button class="btn primary" :disabled="!canSubmit" @click="submit">
+      <div class="row" style="margin-top: 14px">
+        <button class="btn primary" data-action="submit-attempt" :disabled="!canSubmit" @click="submit">
           {{ submitting ? 'Сохранение…' : 'Сохранить попытку' }}
         </button>
       </div>
-    </div>
+    </section>
 
     <MaterialsDialog
       :open="materialsOpen"
