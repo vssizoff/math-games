@@ -339,17 +339,24 @@ describe('Regatta Class', () => {
     expect(wrapper.find('[data-testid="regatta-time-out"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="regatta-timer"]').exists()).toBe(false);
 
-    const finished = makePublishedView();
-    finished.finished = true;
-    finished.phase = 'finished';
-    finished.all_published = true;
-    finished.round = { ...finished.round, status: 'published', published: true };
-    finished.final_places = [
+    const published = makePublishedView();
+    published.all_published = true;
+    published.finished = false;
+    published.phase = 'playing';
+    published.round = { ...published.round, status: 'published', published: true };
+    published.final_places = [
       { team_id: 'team-1', team_number: 1, place: 1 },
       { team_id: 'team-2', team_number: 2, place: 1 },
       { team_id: 'team-3', team_number: 3, place: 3 },
     ];
-    await wrapper.setProps({ view: finished, revision: 4 });
+    await wrapper.setProps({ view: published, revision: 4 });
+    await nextTick();
+    expect(wrapper.find('[data-testid="regatta-results-table"]').exists()).toBe(true);
+    expect(wrapper.find('.results-title').text()).toBe('Итоги');
+    expect(wrapper.find('.team-row.place-1').exists()).toBe(true);
+
+    const finished = { ...published, finished: true, phase: 'finished' };
+    await wrapper.setProps({ view: finished, revision: 5 });
     await nextTick();
     expect(wrapper.find('[data-testid="regatta-results-table"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="regatta-time-out"]').exists()).toBe(false);
@@ -700,5 +707,58 @@ describe('Regatta Presenter', () => {
     expect(wrapper.find('[data-action="start"]').attributes('disabled')).toBeDefined();
     expect(scoring.find('[data-action="submit-attempt"]').attributes('disabled')).toBeDefined();
     expect(scoring.find('[data-testid="regatta-score-input"]').attributes('disabled')).toBeDefined();
+  });
+
+  it('keeps final results and scoring editable after the last publish until game finish', async () => {
+    const settings = defaultRegattaSettings();
+    const publishedRound = {
+      ...settings.rounds[0],
+      status: 'published',
+      deadline_ms: 0,
+      remaining_ms: 0,
+      added_seconds: 0,
+      timer_revision: 2,
+      published: true,
+      published_at_ms: 1_700_000_100_000,
+    };
+    const view = makeView({
+      phase: 'playing',
+      finished: false,
+      all_published: true,
+      current_round: 1,
+      round_count: 1,
+      round: publishedRound,
+      rounds: [publishedRound],
+      published_rounds: [{ number: 1, tasks: [] }],
+      final_places: [
+        { team_id: 'team-1', team_number: 1, place: 1 },
+        { team_id: 'team-2', team_number: 2, place: 2 },
+      ],
+      actions: actionList({
+        'round.start': false,
+        'round.next': false,
+        'round.pause': false,
+        'round.resume': false,
+        'round.extend': false,
+        'round.finish': false,
+        'round.publish_results': false,
+      }),
+    });
+    view.tasks = [{ id: 'task-a1', title: 'А1', label: 'А1', round: 1, slot: 1, max_score: 10 }];
+    const { ctx } = makePresenterCtx(view, {
+      tasks: ref([
+        { id: 'task-a1', title: 'А1', group_id: 'g', position: 0, max_score: 10, created_at: '' },
+      ]) as any,
+    });
+    const presenter = mount(Presenter, { global: { provide: { [PRESENTER_CONTEXT_KEY as symbol]: ctx } } });
+    const scoring = mount(ScoringTab, { global: { provide: { [PRESENTER_CONTEXT_KEY as symbol]: ctx } } });
+    await flushPromises();
+    expect(presenter.text()).toContain('Итоговая таблица');
+    expect(presenter.text()).not.toContain('Игра завершена — изменения недоступны');
+    await scoring.find('[data-team-number="1"]').trigger('click');
+    await scoring.find('[data-task-label="А1"]').trigger('click');
+    await flushPromises();
+    expect(scoring.text()).not.toContain('Игра завершена — изменения недоступны');
+    expect(scoring.find('[data-testid="regatta-score-input"]').attributes('disabled')).toBeUndefined();
   });
 });

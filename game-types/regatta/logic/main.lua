@@ -404,14 +404,8 @@ function game.on_action(ctx, action)
         state.published_rounds[#state.published_rounds + 1] = current.number
         ctx.timer.cancel(TIMER_ID)
         local is_last = tonumber(current.number) == #state.rounds
-        if is_last then
-            state.phase = "finished"
-            ctx.state.set(state)
-            ctx.game.finish()
-        else
-            state.phase = "playing"
-            ctx.state.set(state)
-        end
+        state.phase = "playing"
+        ctx.state.set(state)
         ctx.emit("round.published", {
             round = current.number,
             final = is_last,

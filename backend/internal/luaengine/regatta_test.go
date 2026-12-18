@@ -16,18 +16,18 @@ import (
 )
 
 type regattaHarness struct {
-	t        *testing.T
-	eng      *luaengine.Engine
-	state    []byte
-	settings []byte
-	finished bool
-	now      time.Time
-	teams    []luaengine.Team
-	groups   []luaengine.Group
-	tasks    []luaengine.Task
-	attempts []luaengine.Attempt
-	attemptN int
-	timerN   int
+	t         *testing.T
+	eng       *luaengine.Engine
+	state     []byte
+	settings  []byte
+	finished  bool
+	now       time.Time
+	teams     []luaengine.Team
+	groups    []luaengine.Group
+	tasks     []luaengine.Task
+	attempts  []luaengine.Attempt
+	attemptN  int
+	timerN    int
 	lastTimer []luaengine.TimerOp
 }
 
@@ -228,12 +228,12 @@ func (h *regattaHarness) onAttempt(teamNumber int, label string, score float64, 
 	task := h.taskByLabel(label)
 	teamID := fmt.Sprintf("team-%d", teamNumber)
 	arg := map[string]any{
-		"id":        fmt.Sprintf("attempt-%d", h.attemptN+1),
-		"team_id":   teamID,
+		"id":          fmt.Sprintf("attempt-%d", h.attemptN+1),
+		"team_id":     teamID,
 		"team_number": teamNumber,
-		"task_id":   task.ID,
-		"score":     score,
-		"outcome":   outcome,
+		"task_id":     task.ID,
+		"score":       score,
+		"outcome":     outcome,
 	}
 	res, err := h.call("on_attempt", []any{arg}, luaengine.CallOptions{})
 	if err != nil {
@@ -279,11 +279,11 @@ func (h *regattaHarness) cancelAttempt(attemptID string) (*luaengine.Result, err
 		h.t.Fatalf("attempt %s not found", attemptID)
 	}
 	arg := map[string]any{
-		"id":         target.ID,
-		"team_id":    target.TeamID,
-		"task_id":    target.TaskID,
-		"score":      target.Score,
-		"outcome":    target.Outcome,
+		"id":              target.ID,
+		"team_id":         target.TeamID,
+		"task_id":         target.TaskID,
+		"score":           target.Score,
+		"outcome":         target.Outcome,
 		"cancelled_at_ms": h.now.UnixMilli(),
 	}
 	res, err := h.call("on_attempt_cancelled", []any{arg}, luaengine.CallOptions{})
@@ -788,7 +788,7 @@ func TestRegattaTimerExpiryAndRestore(t *testing.T) {
 		}
 	})
 
-	t.Run("published and finished rounds never restart", func(t *testing.T) {
+	t.Run("published rounds never restart and last publish does not finish game", func(t *testing.T) {
 		h := newRegattaHarness(t, 1)
 		h.mustCreate(map[string]any{
 			"round_count": 1,
@@ -798,10 +798,31 @@ func TestRegattaTimerExpiryAndRestore(t *testing.T) {
 		h.now = h.now.Add(31 * time.Second)
 		h.mustAction("round.finish", nil)
 		h.mustAction("round.publish_results", nil)
-		if !h.finished {
-			t.Fatal("last publish must finish game")
+		if h.finished {
+			t.Fatal("last publish must not finish game")
+		}
+		view := h.view("get_class_view")
+		if view["finished"] != false || str(view["phase"]) != "playing" || view["all_published"] != true || len(asList(view["published_rounds"])) != 1 {
+			t.Fatalf("view after last publish = %#v", view)
 		}
 		res, err := h.call("on_restore", nil, luaengine.CallOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.apply(res)
+		for _, op := range res.Timers {
+			if op.Op == luaengine.TimerOpAfter {
+				t.Fatalf("published restore must not schedule timer")
+			}
+		}
+		// Separate core finish sets phase finished; restore never restarts timer.
+		h.finished = true
+		res, err = h.call("on_core_event", []any{map[string]any{"type": "game.finished", "data": map[string]any{}}}, luaengine.CallOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.apply(res)
+		res, err = h.call("on_restore", nil, luaengine.CallOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -811,7 +832,7 @@ func TestRegattaTimerExpiryAndRestore(t *testing.T) {
 				t.Fatalf("finished restore must not schedule timer")
 			}
 		}
-		view := h.view("get_class_view")
+		view = h.view("get_class_view")
 		if view["finished"] != true || str(view["phase"]) != "finished" || len(asList(view["published_rounds"])) != 1 {
 			t.Fatalf("finished restore view = %#v", view)
 		}
@@ -933,17 +954,17 @@ func TestRegattaAttemptsResultsStatsSortingAndPlaces(t *testing.T) {
 	}
 	h.mustAction("round.finish", nil)
 	// Round 2 scores to make final totals: team1 10, team2 10 (tie, team 1 sorts first), team3 8, team4 5.
-	h.mustAttempt(1, "А2", 3)  // total team1 = 7+3=10
-	h.mustAttempt(2, "А2", 10) // team2 = 10+10=20
-	h.mustAttempt(3, "А2", 8)  // team3 = 0+8=8
-	h.mustAttempt(4, "А2", 5)  // team4 = 0+5=5
+	h.mustAttempt(1, "А2", 3)    // total team1 = 7+3=10
+	h.mustAttempt(2, "А2", 10)   // team2 = 10+10=20
+	h.mustAttempt(3, "А2", 8)    // team3 = 0+8=8
+	h.mustAttempt(4, "А2", 5)    // team4 = 0+5=5
 	h.view("get_presenter_view") // ensure presenter view ok
 	h.mustAction("round.publish_results", nil)
-	if !h.finished {
-		t.Fatal("publishing last round must finish the game via core")
+	if h.finished {
+		t.Fatal("publishing last round must not finish the game")
 	}
 	view = h.view("get_class_view")
-	if view["finished"] != true || view["phase"] != "finished" || view["all_published"] != true {
+	if view["finished"] != false || view["phase"] != "playing" || view["all_published"] != true {
 		t.Fatalf("final view flags = %#v", view)
 	}
 	// Latest published round first in view; task order A,G,L.
@@ -974,6 +995,30 @@ func TestRegattaAttemptsResultsStatsSortingAndPlaces(t *testing.T) {
 		if int(num(p["place"])) != wantPlaces[n] {
 			t.Errorf("team %d place = %v, want %d", n, p["place"], wantPlaces[n])
 		}
+	}
+	// Game stays active after the last publish, so scores remain editable.
+	lateID := h.mustAttempt(1, "А2", 5)
+	view = h.view("get_class_view")
+	if got := num(findTeam(view, 1)["total"]); got != 12 {
+		t.Fatalf("post-last-publish score edit total = %v, want 12", got)
+	}
+	if _, err := h.cancelAttempt(lateID); err != nil {
+		t.Fatalf("cancel post-last-publish attempt: %v", err)
+	}
+	view = h.view("get_class_view")
+	if got := num(findTeam(view, 1)["total"]); got != 10 {
+		t.Fatalf("cancelled post-last-publish attempt total = %v, want 10", got)
+	}
+	// Separate core finish closes the game and keeps the final table.
+	h.finished = true
+	finishRes, err := h.call("on_core_event", []any{map[string]any{"type": "game.finished", "data": map[string]any{}}}, luaengine.CallOptions{})
+	if err != nil {
+		t.Fatalf("core game.finished: %v", err)
+	}
+	h.apply(finishRes)
+	view = h.view("get_class_view")
+	if view["finished"] != true || view["phase"] != "finished" {
+		t.Fatalf("view after core finish = %#v", view)
 	}
 	// Finished game rejects actions, attempts and cancellations.
 	if _, err := h.action("round.start", nil); err == nil {

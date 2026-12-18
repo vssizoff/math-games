@@ -270,7 +270,7 @@ func TestIntegrationRegattaFlow(t *testing.T) {
 		t.Fatalf("post-publish cancellation should restore 7, got %v", got)
 	}
 
-	// Start round 2, finish, score a tie, publish -> game finishes.
+	// Start round 2, finish, score a tie, publish -> results ready, game still active.
 	expectStatus(t, postAction("round.next", "next-2", map[string]any{"round": 2}), 200, "start round 2")
 	view = regattaLuaView(t, ts, gameID)
 	if view["current_round"].(float64) != 2 || view["round"].(map[string]any)["status"] != "running" {
@@ -282,8 +282,8 @@ func TestIntegrationRegattaFlow(t *testing.T) {
 
 	view = regattaLuaView(t, ts, gameID)
 	cv := ts.classView(gameID)
-	if cv["game"].(map[string]any)["finished"] != true || view["finished"] != true || view["phase"] != "finished" || view["all_published"] != true {
-		t.Fatalf("expected finished regatta after last publish: cv=%v view=%v", cv["game"], view)
+	if cv["game"].(map[string]any)["finished"] != false || view["finished"] != false || view["phase"] != "playing" || view["all_published"] != true {
+		t.Fatalf("last publish must not finish regatta: cv=%v view=%v", cv["game"], view)
 	}
 	published = view["published_rounds"].([]any)
 	if len(published) != 2 || published[0].(map[string]any)["number"].(float64) != 2 || published[1].(map[string]any)["number"].(float64) != 1 {
@@ -300,6 +300,37 @@ func TestIntegrationRegattaFlow(t *testing.T) {
 		if m["place"].(float64) != wantPlaces[i] || int(m["team_number"].(float64)) != i+1 {
 			t.Fatalf("unexpected final place %d: %v", i, m)
 		}
+	}
+	// Game remains editable after the last publish: score changes update places.
+	resp = postAttempt(1, "А2", 2, "a2-team1-post-last")
+	expectStatus(t, resp, 201, "post-last-publish score")
+	postLastAttemptID := resp.Body["attempt"].(map[string]any)["id"].(string)
+	view = regattaLuaView(t, ts, gameID)
+	if got := view["teams"].([]any)[0].(map[string]any); got["team_number"].(float64) != 1 || got["total"].(float64) != 13 {
+		t.Fatalf("post-last-publish score not reflected: %v", got)
+	}
+	places = view["final_places"].([]any)
+	wantPlaces = []float64{1, 2, 3}
+	for i, item := range places {
+		m := item.(map[string]any)
+		if m["place"].(float64) != wantPlaces[i] || int(m["team_number"].(float64)) != i+1 {
+			t.Fatalf("unexpected updated final place %d: %v", i, m)
+		}
+	}
+	expectStatus(t, ts.request(alice, "POST", "/api/games/"+gameID+"/attempts/"+postLastAttemptID+"/cancel", map[string]any{
+		"action_id": "cancel-post-last",
+	}), 200, "cancel post-last-publish score")
+	view = regattaLuaView(t, ts, gameID)
+	if got := view["teams"].([]any)[0].(map[string]any)["total"].(float64); got != 11 {
+		t.Fatalf("post-last-publish cancellation should restore 11, got %v", got)
+	}
+
+	// Separate "Завершить игру" endpoint finishes the game and closes edits.
+	expectStatus(t, ts.request(alice, "POST", "/api/games/"+gameID+"/finish", nil), 200, "finish regatta game")
+	view = regattaLuaView(t, ts, gameID)
+	cv = ts.classView(gameID)
+	if cv["game"].(map[string]any)["finished"] != true || view["finished"] != true || view["phase"] != "finished" || view["all_published"] != true {
+		t.Fatalf("expected finished regatta after explicit finish: cv=%v view=%v", cv["game"], view)
 	}
 	expectError(t, postAttempt(1, "А2", 1, "after-finish"), 409, "game_finished", "attempt after game finish")
 
