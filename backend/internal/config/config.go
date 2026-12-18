@@ -65,7 +65,8 @@ func Load() (*Config, error) {
 		MaxUploadFiles:      getInt("MAX_UPLOAD_FILES", 5),
 		MaxMaterialBodySize: int64(getInt("MAX_MATERIAL_BODY_BYTES", 1024*1024)),
 
-		OIDCIssuer:        strings.TrimRight(get("OIDC_ISSUER", ""), "/"),
+		// OIDC requires an exact issuer match, including a trailing slash.
+		OIDCIssuer:        get("OIDC_ISSUER", ""),
 		OIDCClientID:      get("OIDC_CLIENT_ID", ""),
 		OIDCClientSecret:  get("OIDC_CLIENT_SECRET", ""),
 		OIDCRedirectURL:   get("OIDC_REDIRECT_URL", ""),
