@@ -181,6 +181,26 @@ func (s *Server) handleFinishGame(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"finished": true, "revision": rev})
 }
 
+func (s *Server) handleDeleteGame(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	gameID, ok := gameIDFromPath(w, r)
+	if !ok {
+		return
+	}
+	u := s.optionalUser(r)
+	if u == nil {
+		writeError(w, r, service.Unauthorized(""))
+		return
+	}
+	if err := s.Svc.DeleteGame(r.Context(), u, gameID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 func (s *Server) handleRetryRuntime(w http.ResponseWriter, r *http.Request) {
 	gameID, ok := gameIDFromPath(w, r)
 	if !ok {

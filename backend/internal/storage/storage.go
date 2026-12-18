@@ -63,6 +63,11 @@ func (s *Store) Open(gameID uuid.UUID, key string) (*os.File, error) {
 	return os.Open(p)
 }
 
+// RemoveGame removes all stored files of a game; a missing directory is not an error.
+func (s *Store) RemoveGame(gameID uuid.UUID) error {
+	return os.RemoveAll(filepath.Join(s.dir, gameID.String()))
+}
+
 // Delete removes a stored file; missing files are not an error.
 func (s *Store) Delete(gameID uuid.UUID, key string) error {
 	p, err := s.path(gameID, key)

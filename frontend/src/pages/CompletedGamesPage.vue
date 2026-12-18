@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { api, errorMessage, type GameListItem } from '@/core/api';
+import { authState, loadMe } from '@/core/auth/auth';
 
 const games = ref<GameListItem[]>([]);
 const loading = ref(true);
 const error = ref('');
+const notice = ref('');
+const deletingId = ref<string | null>(null);
 
 async function load() {
   loading.value = true;
@@ -19,8 +22,25 @@ async function load() {
   }
 }
 
+async function removeGame(g: GameListItem) {
+  if (!window.confirm(`Удалить завершённую игру «${g.name}»? Это действие необратимо.`)) return;
+  deletingId.value = g.id;
+  error.value = '';
+  notice.value = '';
+  try {
+    await api.deleteGame(g.id);
+    games.value = games.value.filter((item) => item.id !== g.id);
+    notice.value = `Игра «${g.name}» удалена.`;
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    deletingId.value = null;
+  }
+}
+
 onMounted(() => {
   void load();
+  void loadMe();
 });
 </script>
 
@@ -35,6 +55,7 @@ onMounted(() => {
     </div>
 
     <div v-if="error" class="alert error" style="margin-bottom: 14px">{{ error }}</div>
+    <div v-if="notice" class="alert success" style="margin-bottom: 14px">{{ notice }}</div>
     <div v-if="loading" class="muted">Загрузка…</div>
     <div v-else-if="games.length === 0" class="empty">Завершённых игр пока нет.</div>
     <div v-else class="game-grid">
@@ -53,6 +74,14 @@ onMounted(() => {
         <div class="actions">
           <RouterLink class="btn primary small" :to="`/game/${g.id}/class`">Экран класса</RouterLink>
           <RouterLink class="btn small" :to="`/game/${g.id}/host`">Панель ведущего</RouterLink>
+          <button
+            v-if="authState.me?.is_admin"
+            class="btn danger small"
+            :disabled="deletingId === g.id"
+            @click="removeGame(g)"
+          >
+            {{ deletingId === g.id ? 'Удаление…' : 'Удалить' }}
+          </button>
         </div>
       </div>
     </div>

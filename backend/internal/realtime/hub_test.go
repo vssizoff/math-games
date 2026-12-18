@@ -198,6 +198,41 @@ func TestReconnectSameTabReplacesOldConnection(t *testing.T) {
 	}
 }
 
+func TestCloseGameClosesAllTabsAndDropsRoom(t *testing.T) {
+	h := NewHub(testLogger())
+	gameID := uuid.New()
+	class := NewClient(context.Background(), gameID, RoleClass, uuid.Nil, "", "", "class")
+	presenter := NewClient(context.Background(), gameID, RolePresenter, uuid.New(), "host", "Host", "tab-1")
+	h.Register(class)
+	h.Register(presenter)
+	otherGame := uuid.New()
+	other := NewClient(context.Background(), otherGame, RoleClass, uuid.Nil, "", "", "class")
+	h.Register(other)
+
+	h.CloseGame(gameID)
+	for _, c := range []*Client{class, presenter} {
+		select {
+		case <-c.Done():
+		case <-time.After(time.Second):
+			t.Fatal("expected game connection to be closed")
+		}
+	}
+	select {
+	case <-other.Done():
+		t.Fatal("connection of another game should stay open")
+	default:
+	}
+	if len(h.PresenceTabs(gameID)) != 0 || len(h.Locks(gameID)) != 0 {
+		t.Fatalf("game room was not cleared: tabs=%v locks=%v", h.PresenceTabs(gameID), h.Locks(gameID))
+	}
+	h.mu.RLock()
+	_, exists := h.rooms[gameID]
+	h.mu.RUnlock()
+	if exists {
+		t.Fatal("game room still registered after CloseGame")
+	}
+}
+
 func TestKickPresenterClosesAllTabs(t *testing.T) {
 	h := NewHub(testLogger())
 	gameID := uuid.New()

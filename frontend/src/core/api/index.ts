@@ -52,6 +52,7 @@ export const api = {
   requestAccess: (gameId: string) =>
     apiRequest<{ already_presenter: boolean; request: JoinRequestDTO | null }>('POST', `/api/games/${enc(gameId)}/access/request`, {}),
   finishGame: (gameId: string) => apiRequest<{ finished: boolean; revision: number }>('POST', `/api/games/${enc(gameId)}/finish`, {}),
+  deleteGame: (gameId: string) => apiRequest<{ ok: boolean }>('DELETE', `/api/games/${enc(gameId)}`),
   retryRuntime: (gameId: string) => apiRequest<{ ok: boolean; runtime_error: string | null }>('POST', `/api/games/${enc(gameId)}/runtime/retry`, {}),
 
   // presenters

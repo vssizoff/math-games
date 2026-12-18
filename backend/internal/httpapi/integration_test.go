@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -933,6 +934,68 @@ func TestEndToEndCoreFlow(t *testing.T) {
 	}), 409, "game_finished", "attempt after finish")
 	// Game still readable by class after finish.
 	expectStatus(t, ts.request(anon, "GET", classURL, nil), 200, "class view after finish")
+}
+
+func TestAdminDeleteFinishedGame(t *testing.T) {
+	ts := newStack(t)
+	admin, _ := ts.devLogin("admin", true)
+	alice, _ := ts.devLogin("alice", false)
+	anon := newHTTPClient(t)
+	ts.activateType(admin, "example-game", "universal", true)
+
+	gameID, _ := ts.createGame(alice, "Удаляемая игра", "example-game", 2, map[string]any{
+		"rounds": 2, "round_duration": 2, "penalty": 5,
+	})
+	gamePath := "/api/games/" + gameID
+
+	// Stored files belong to the game directory and must be removed with the game.
+	gameDir := filepath.Join(ts.storage, gameID)
+	if err := os.MkdirAll(gameDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(gameDir, "attachment.bin"), []byte("payload"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only administrators may delete; anonymous and regular users are rejected.
+	expectError(t, ts.request(anon, "DELETE", gamePath, nil), 401, "unauthorized", "anon delete game")
+	expectError(t, ts.request(alice, "DELETE", gamePath, nil), 403, "admin_required", "non-admin delete game")
+
+	// Active games cannot be deleted.
+	expectError(t, ts.request(admin, "DELETE", gamePath, nil), 409, "game_not_finished", "delete active game")
+	expectStatus(t, ts.request(anon, "GET", gamePath+"/class-view", nil), 200, "active game still exists")
+
+	// Finish first, then the administrator can delete it permanently.
+	expectStatus(t, ts.request(alice, "POST", gamePath+"/finish", nil), 200, "finish game")
+	expectStatus(t, ts.request(admin, "DELETE", gamePath, nil), 200, "admin delete finished game")
+
+	expectError(t, ts.request(anon, "GET", gamePath+"/class-view", nil), 404, "game_not_found", "class view after delete")
+	expectError(t, ts.request(admin, "DELETE", gamePath, nil), 404, "game_not_found", "delete missing game")
+
+	resp := ts.request(anon, "GET", "/api/games?finished=true", nil)
+	expectStatus(t, resp, 200, "list finished after delete")
+	for _, item := range resp.Body["games"].([]any) {
+		if item.(map[string]any)["id"] == gameID {
+			t.Fatalf("deleted game still listed as finished: %s", string(resp.Raw))
+		}
+	}
+
+	var gameCount int
+	if err := ts.pool.QueryRow(context.Background(), `SELECT count(*) FROM games WHERE id = $1`, gameID).Scan(&gameCount); err != nil {
+		t.Fatal(err)
+	}
+	if gameCount != 0 {
+		t.Fatalf("deleted game row remains: count=%d", gameCount)
+	}
+	if _, err := os.Stat(gameDir); !os.IsNotExist(err) {
+		t.Fatalf("game storage directory was not removed: %v", err)
+	}
+	err := ts.svc.Runtime.Submit(context.Background(), uuid.MustParse(gameID), func(context.Context, *runtime.Session) error {
+		return nil
+	})
+	if !errors.Is(err, runtime.ErrNotRunning) {
+		t.Fatalf("game runtime actor still registered after delete: %v", err)
+	}
 }
 
 func TestSettingsInvalidRejected(t *testing.T) {

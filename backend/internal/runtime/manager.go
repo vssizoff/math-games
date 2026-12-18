@@ -81,6 +81,7 @@ type actor struct {
 	gameID   uuid.UUID
 	jobs     chan *job
 	stop     chan struct{}
+	done     chan struct{}
 	stopOnce sync.Once
 	engine   *luaengine.Engine
 	manifest *gametypes.Manifest
@@ -99,6 +100,7 @@ func (m *Manager) newActor(gameID uuid.UUID) *actor {
 		gameID: gameID,
 		jobs:   make(chan *job, 64),
 		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
 	}
 	m.wg.Add(1)
 	go a.loop()
@@ -107,6 +109,7 @@ func (m *Manager) newActor(gameID uuid.UUID) *actor {
 
 func (a *actor) loop() {
 	defer a.m.wg.Done()
+	defer close(a.done)
 	defer a.closeEngine()
 	for {
 		select {
@@ -298,6 +301,29 @@ func (m *Manager) RestoreAll(ctx context.Context) {
 		}(a)
 	}
 	wg.Wait()
+}
+
+// RemoveGame stops and drops the actor of a game and cancels all its timers.
+// It waits until the actor goroutine has exited so no runtime job can write to
+// the database after the game is deleted.
+func (m *Manager) RemoveGame(ctx context.Context, gameID uuid.UUID) error {
+	m.mu.Lock()
+	a, ok := m.actors[gameID]
+	if ok {
+		delete(m.actors, gameID)
+	}
+	m.mu.Unlock()
+	m.timers.RemoveGame(gameID)
+	if !ok {
+		return nil
+	}
+	a.stopOnce.Do(func() { close(a.stop) })
+	select {
+	case <-a.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Shutdown stops all actors and timers. Running jobs are allowed to finish.

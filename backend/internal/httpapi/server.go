@@ -55,6 +55,7 @@ func (s *Server) routes() {
 	mux.HandleFunc("GET /api/games/{id}/access", s.handleAccess)
 	mux.HandleFunc("POST /api/games/{id}/access/request", s.handleRequestAccess)
 	mux.HandleFunc("POST /api/games/{id}/finish", s.handleFinishGame)
+	mux.HandleFunc("DELETE /api/games/{id}", s.handleDeleteGame)
 	mux.HandleFunc("POST /api/games/{id}/runtime/retry", s.handleRetryRuntime)
 
 	mux.HandleFunc("GET /api/games/{id}/presenters", s.handleListPresenters)

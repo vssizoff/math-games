@@ -191,6 +191,26 @@ func (h *Hub) releaseLocksLocked(r *room, clientID uuid.UUID) {
 	}
 }
 
+// CloseGame closes every WebSocket connection subscribed to a game and drops
+// its room. Used when a game is deleted.
+func (h *Hub) CloseGame(gameID uuid.UUID) {
+	var clients []*Client
+	h.mu.Lock()
+	if r := h.rooms[gameID]; r != nil {
+		for c := range r.class {
+			clients = append(clients, c)
+		}
+		for c := range r.presenter {
+			clients = append(clients, c)
+		}
+		delete(h.rooms, gameID)
+	}
+	h.mu.Unlock()
+	for _, c := range clients {
+		c.Close()
+	}
+}
+
 // KickPresenter closes all presenter connections of a user for a game.
 func (h *Hub) KickPresenter(gameID, userID uuid.UUID) {
 	var clients []*Client

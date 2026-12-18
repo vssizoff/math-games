@@ -397,6 +397,46 @@ func (s *Service) FinishGame(ctx context.Context, gameID, userID uuid.UUID) (int
 	return rev, nil
 }
 
+// DeleteGame permanently removes a finished game: it stops the runtime and
+// timers, deletes the game and all related rows, then removes stored files.
+func (s *Service) DeleteGame(ctx context.Context, admin *auth.User, gameID uuid.UUID) error {
+	if admin == nil || !admin.IsAdmin(s.Cfg.AdminGroup) {
+		return Forbidden("admin_required", "Требуются права администратора")
+	}
+	var finished bool
+	err := s.DB.QueryRow(ctx, `SELECT finished FROM games WHERE id = $1`, gameID).Scan(&finished)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return NotFound("game_not_found", "Игра не найдена")
+	}
+	if err != nil {
+		return err
+	}
+	if !finished {
+		return Conflict("game_not_finished", "Удалить можно только завершённую игру")
+	}
+	if s.Runtime != nil {
+		if err := s.Runtime.RemoveGame(ctx, gameID); err != nil {
+			return err
+		}
+	}
+	if s.Hub != nil {
+		s.Hub.CloseGame(gameID)
+	}
+	tag, err := s.DB.Exec(ctx, `DELETE FROM games WHERE id = $1`, gameID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return NotFound("game_not_found", "Игра не найдена")
+	}
+	if s.Files != nil {
+		if err := s.Files.RemoveGame(gameID); err != nil {
+			s.Logger.Error("remove game files failed", "game_id", gameID, "error", err.Error())
+		}
+	}
+	return nil
+}
+
 // UpdateSettings asks Lua on_settings_change to accept proposed settings.
 func (s *Service) UpdateSettings(ctx context.Context, gameID, userID uuid.UUID, raw json.RawMessage) (json.RawMessage, int64, error) {
 	if _, err := s.presenterRole(ctx, s.DB, gameID, userID); err != nil {
