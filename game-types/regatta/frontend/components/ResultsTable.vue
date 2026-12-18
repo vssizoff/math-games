@@ -22,19 +22,48 @@ let resizeObserver: ResizeObserver | null = null;
 
 const rounds = computed(() => sortedPublishedRounds(props.view));
 const taskCount = computed(() => rounds.value.reduce((sum, round) => sum + (round.tasks?.length || 0), 0));
+const roundCount = computed(() => Number(props.view?.round_count || rounds.value.length || 0));
 const allPublished = computed(() => {
   if (props.view?.all_published) return true;
   const total = Number(props.view?.round_count || 0);
   return total > 0 && rounds.value.length === total;
 });
 
-const teams = computed<TeamRow[]>(() => {
+type RankedTeam = TeamRow & { rank: number };
+
+function currentRank(sorted: TeamRow[], index: number): number {
+  const total = Number(sorted[index]?.total || 0);
+  let rank = index + 1;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    if (Number(sorted[i].total || 0) !== total) break;
+    rank = i + 1;
+  }
+  return rank;
+}
+
+const teams = computed<RankedTeam[]>(() => {
   const sorted = sortedTeams(props.view);
   const withPlaces = computePlaces(sorted, allPublished.value);
-  return withPlaces.map((team) => {
+  return withPlaces.map((team, index) => {
     const serverPlace = viewArray<any>(props.view?.final_places).find((p: any) => p.team_id === team.team_id)?.place;
-    return { ...team, place: serverPlace ?? team.place };
+    const place = serverPlace ?? team.place;
+    return { ...team, place, rank: place ?? currentRank(sorted, index) };
   });
+});
+
+const leaders = computed(() => {
+  const top = teams.value[0];
+  if (!top || Number(top.total) <= 0) return [];
+  const total = Number(top.total);
+  return teams.value.filter((team) => Number(team.total) === total);
+});
+
+const leaderText = computed(() => {
+  if (leaders.value.length === 0) return '';
+  const numbers = leaders.value.map((team) => team.team_number);
+  const joined = numbers.length === 2 ? `${numbers[0]} и ${numbers[1]}` : numbers.join(', ');
+  const label = numbers.length === 1 ? `Лидер: Команда ${numbers[0]}` : `Лидеры: Команды ${joined}`;
+  return `${label} · ${leaders.value[0].total}`;
 });
 
 // Detect newly published round tasks to animate their columns in from the left.
@@ -61,7 +90,7 @@ watch(
 
 const minFontSize = computed(() => props.compact ? 15 : 19);
 // Reserve just enough room for the summary columns and let the tasks share the rest.
-const tableUnits = computed(() => 9 + taskCount.value * (props.compact ? 4.5 : 3.6));
+const tableUnits = computed(() => 11.8 + taskCount.value * (props.compact ? 4.5 : 3.6));
 
 function updateScale() {
   const el = wrapper.value;
@@ -111,9 +140,15 @@ function fullCount(task: any): number {
     :class="{ compact }"
     :style="{ '--table-font-size': `${fontSize}px`, '--table-min-width': `${tableUnits * minFontSize}px` }"
   >
+    <div v-if="!compact" class="regatta-table-meta">
+      <span>Раундов: <strong>{{ rounds.length }}</strong> из {{ roundCount }}</span>
+      <span>Команд: <strong>{{ teams.length }}</strong></span>
+      <span v-if="leaderText">{{ leaderText }}</span>
+    </div>
     <div class="regatta-table-scroll" tabindex="0" role="region" aria-label="Таблица результатов">
       <table class="regatta-results-table" data-testid="regatta-results-table">
         <colgroup>
+          <col class="col-place" />
           <col class="col-team" />
           <col class="col-total" />
           <template v-for="round in rounds" :key="'cols-' + round.number">
@@ -122,6 +157,7 @@ function fullCount(task: any): number {
         </colgroup>
         <thead>
           <tr class="round-header-row">
+            <th :rowspan="taskCount ? 2 : 1" scope="col" class="place-col-head">Место</th>
             <th :rowspan="taskCount ? 2 : 1" scope="col" class="team-col-head">Команда</th>
             <th :rowspan="taskCount ? 2 : 1" scope="col">Итого</th>
             <th
@@ -157,6 +193,9 @@ function fullCount(task: any): number {
             :class="prizeClass(team.place)"
             :data-team-id="team.team_id"
           >
+            <td class="place-cell">
+              <span class="place-number">{{ team.rank }}</span>
+            </td>
             <th scope="row" class="team-cell">
               <span class="team-number">{{ team.team_number }}</span>
               <span v-if="prizeLabel(team.place)" class="prize-badge">{{ prizeLabel(team.place) }}</span>
@@ -181,6 +220,7 @@ function fullCount(task: any): number {
         </TransitionGroup>
         <tbody v-if="taskCount" class="stats-body">
           <tr class="stats-row">
+            <td class="place-cell stats-place-cell"></td>
             <th scope="row" class="team-cell stats-label">Решили</th>
             <td class="total-cell stats-total-cell"></td>
             <template v-for="round in rounds" :key="'solved-' + round.number">
@@ -195,6 +235,7 @@ function fullCount(task: any): number {
             </template>
           </tr>
           <tr class="stats-row">
+            <td class="place-cell stats-place-cell"></td>
             <th scope="row" class="team-cell stats-label">Полный балл</th>
             <td class="total-cell stats-total-cell"></td>
             <template v-for="round in rounds" :key="'full-' + round.number">
@@ -218,16 +259,20 @@ function fullCount(task: any): number {
 .regatta-table-wrap {
   min-width: 0;
   font-size: var(--table-font-size);
-  --results-bg: #141e36;
-  --results-head: #243352;
-  --results-total: #1c2a47;
-  --results-border: #435271;
-  --results-text: #f8fafc;
-  --results-muted: #b5c4dd;
-  --results-accent: #b3d5ff;
-  --results-gold: #4d4028;
-  --results-silver: #354157;
-  --results-bronze: #48322a;
+  --results-bg: #0d2b3e;
+  --results-head: #173c52;
+  --results-total: rgba(158, 216, 232, 0.08);
+  --results-border: #2b566a;
+  --results-text: #f2fbff;
+  --results-muted: #a9c9d8;
+  --results-accent: #9ed8e8;
+  --results-sticky: #0f2e42;
+  --results-gold: rgba(250, 204, 21, 0.16);
+  --results-silver: rgba(203, 213, 225, 0.14);
+  --results-bronze: rgba(217, 119, 6, 0.15);
+  --results-gold-sticky: color-mix(in srgb, var(--results-sticky) 84%, #facc15 16%);
+  --results-silver-sticky: color-mix(in srgb, var(--results-sticky) 82%, #cbd5e1 18%);
+  --results-bronze-sticky: color-mix(in srgb, var(--results-sticky) 85%, #d97706 15%);
 }
 .regatta-table-wrap.compact {
   --results-bg: var(--surface);
@@ -237,21 +282,51 @@ function fullCount(task: any): number {
   --results-text: var(--text);
   --results-muted: var(--muted);
   --results-accent: var(--accent-text);
+  --results-sticky: var(--surface);
   --results-gold: color-mix(in srgb, var(--surface), #facc15 16%);
   --results-silver: color-mix(in srgb, var(--surface), #94a3b8 18%);
   --results-bronze: color-mix(in srgb, var(--surface), #d97706 15%);
+  --results-gold-sticky: var(--results-gold);
+  --results-silver-sticky: var(--results-silver);
+  --results-bronze-sticky: var(--results-bronze);
 }
 .regatta-table-wrap:not(.compact) {
   /* Wide projectors must still have room for 13 teams, headers and stats. */
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
   font-size: min(var(--table-font-size), max(19px, 3.8dvh));
   line-height: 1.1;
 }
+.regatta-table-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid rgba(158, 216, 232, 0.14);
+  color: var(--results-muted);
+  font-size: clamp(11px, 0.44em, 17px);
+}
+.regatta-table-meta strong {
+  color: var(--results-text);
+}
 .regatta-table-scroll {
-  overflow-x: auto;
+  overflow: auto;
   border-radius: 10px;
   border: 1px solid var(--results-border);
   background: var(--results-bg);
   color: var(--results-text);
+}
+.regatta-table-wrap:not(.compact) .regatta-table-scroll {
+  flex: 1;
+  min-height: 0;
+  background: linear-gradient(180deg, #0d2b3e 0%, #103a4f 48%, #0b2033 100%);
+  box-shadow: inset 0 1px 0 rgba(158, 216, 232, 0.22);
+}
+.regatta-table-wrap:not(.compact) .regatta-results-table {
+  height: 100%;
 }
 .regatta-table-scroll:focus-visible {
   outline: 2px solid var(--results-accent);
@@ -262,6 +337,9 @@ function fullCount(task: any): number {
   min-width: var(--table-min-width, 560px);
   border-collapse: separate;
   border-spacing: 0;
+}
+.col-place {
+  width: 2.8em;
 }
 .col-team {
   width: 5.4em;
@@ -292,11 +370,17 @@ function fullCount(task: any): number {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--row-bg, var(--results-bg));
   border-right: 1px solid var(--results-border);
+}
+.team-col-head {
+  background: var(--results-head);
+}
+.team-cell {
+  background: var(--row-sticky-bg, var(--results-sticky));
 }
 .round-head {
   border-left: 1px solid var(--results-border);
+  box-shadow: inset 0 -1px 0 rgba(158, 216, 232, 0.18);
   font-size: 0.86em;
   color: var(--results-accent);
 }
@@ -313,6 +397,14 @@ function fullCount(task: any): number {
   font-size: 0.62em;
   font-weight: 400;
   color: var(--results-muted);
+}
+.place-cell {
+  color: var(--results-muted);
+  font-size: 0.9em;
+  font-weight: 700;
+}
+.stats-place-cell {
+  background: var(--results-head);
 }
 .team-cell {
   font-weight: 700;
@@ -342,10 +434,11 @@ function fullCount(task: any): number {
   font-weight: 500;
 }
 .team-row {
-  background: var(--row-bg, var(--results-bg));
+  background: var(--row-bg, transparent);
 }
 .team-row.place-1 {
   --row-bg: var(--results-gold);
+  --row-sticky-bg: var(--results-gold-sticky);
 }
 .team-row.place-1 .prize-badge {
   background: #facc15;
@@ -353,6 +446,7 @@ function fullCount(task: any): number {
 }
 .team-row.place-2 {
   --row-bg: var(--results-silver);
+  --row-sticky-bg: var(--results-silver-sticky);
 }
 .team-row.place-2 .prize-badge {
   background: #cbd5e1;
@@ -360,6 +454,7 @@ function fullCount(task: any): number {
 }
 .team-row.place-3 {
   --row-bg: var(--results-bronze);
+  --row-sticky-bg: var(--results-bronze-sticky);
 }
 .team-row.place-3 .prize-badge {
   background: #d97706;

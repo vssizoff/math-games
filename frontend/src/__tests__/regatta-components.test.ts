@@ -100,11 +100,15 @@ describe('ResultsTable', () => {
     expect(wrapper.findAll('.round-head').map((n) => n.text())).toEqual(['Раунд 2', 'Раунд 1']);
     const rows = wrapper.findAll('tr.team-row');
     expect(rows.map((r) => r.attributes('data-team-id'))).toEqual(['team-1', 'team-2', 'team-3']);
-    // Team number is the row heading, followed by the total and six task scores.
+    // Rank, team number, total and six task scores fill each team row.
+    expect(rows.map((r) => r.find('.place-cell').text())).toEqual(['1', '1', '3']);
     expect(rows[0].get('th[scope="row"]').text()).toBe('1');
-    expect(rows[0].findAll('td')).toHaveLength(7);
+    expect(rows[0].findAll('td')).toHaveLength(8);
     expect(wrapper.find('.task-max').exists()).toBe(false);
     expect(rows[0].find('.total-cell').text()).toBe('10');
+    expect(wrapper.find('.regatta-table-meta').text()).toContain('Раундов: 2 из 4');
+    expect(wrapper.find('.regatta-table-meta').text()).toContain('Команд: 3');
+    expect(wrapper.find('.regatta-table-meta').text()).toContain('Лидеры: Команды 1 и 2 · 10');
     // Latest round columns come first: A2, G2, L2, A1, G1, L1.
     expect(rows[0].findAll('td.score-cell')[3].text()).toBe('10');
     const stats = wrapper.findAll('tr.stats-row');
@@ -118,6 +122,21 @@ describe('ResultsTable', () => {
     expect(solvedCells.map((c) => c.text())).toEqual(['1', '0', '0', '2', '0', '0']);
     const fullCells = stats[1].findAll('td.score-cell');
     expect(fullCells.map((c) => c.text())).toEqual(['0', '0', '0', '1', '0', '0']);
+  });
+
+  it('renders all 13 teams with current places on the class screen', () => {
+    const view = makePublishedView();
+    view.teams = Array.from({ length: 13 }, (_, i) => ({
+      team_id: `team-${i + 1}`,
+      team_number: i + 1,
+      total: (13 - i) * 10,
+      scores: { 't-a1': (13 - i) * 10 },
+    }));
+    const wrapper = mount(ResultsTable, { props: { view } });
+    const rows = wrapper.findAll('tr.team-row');
+    expect(rows).toHaveLength(13);
+    expect(rows.map((r) => r.find('.place-cell').text())).toEqual(Array.from({ length: 13 }, (_, i) => String(i + 1)));
+    expect(rows[12].get('th[scope="row"]').text()).toBe('13');
   });
 
   it('tolerates empty Lua tables encoded as objects', () => {

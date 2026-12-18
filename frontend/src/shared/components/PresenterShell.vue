@@ -352,14 +352,6 @@ async function confirmFinish() {
           <div class="row presenter-actions">
             <RouterLink class="btn small" :to="`/game/${gameId}/class`" target="_blank" rel="noopener">Экран класса ↗</RouterLink>
             <button class="btn small" @click="copyClassLink">{{ copiedLink ? 'Ссылка скопирована' : 'Копировать ссылку' }}</button>
-            <button
-              v-if="game && !game.finished"
-              class="btn small danger"
-              :disabled="finishing"
-              @click="finishConfirm = true"
-            >
-              Завершить игру
-            </button>
           </div>
         </div>
 
@@ -398,6 +390,11 @@ async function confirmFinish() {
             <div class="stack">
               <component :is="typeEntry.Presenter" :key="'presenter-' + gameId" />
               <ManageGamePanel />
+              <div v-if="game && !game.finished" class="finish-game-row">
+                <button class="btn danger" :disabled="finishing" @click="finishConfirm = true">
+                  Завершить игру
+                </button>
+              </div>
             </div>
           </template>
           <UniversalScoringTab v-else-if="currentTab.id === 'scoring' && game?.scoring_mode === 'universal'" />
@@ -428,3 +425,16 @@ async function confirmFinish() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.finish-game-row {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+@media (max-width: 640px) {
+  .finish-game-row .btn {
+    width: 100%;
+  }
+}
+</style>
