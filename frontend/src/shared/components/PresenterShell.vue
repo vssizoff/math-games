@@ -205,6 +205,7 @@ const seenEventIds = new Set<number>();
 let refreshTimer: number | null = null;
 let dataTimer: number | null = null;
 let presentersTimer: number | null = null;
+let unmounted = false;
 
 function scheduleRefresh() {
   if (refreshTimer !== null) return;
@@ -275,7 +276,7 @@ watch(tabs, (list) => {
 
 onMounted(async () => {
   await refreshView();
-  if (revoked.value) return;
+  if (unmounted || revoked.value) return;
   void Promise.all([refreshData(), refreshPresenters()]);
   const s = new GameSocket({
     gameId: props.gameId,
@@ -292,6 +293,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   if (dataTimer !== null) window.clearTimeout(dataTimer);
   if (presentersTimer !== null) window.clearTimeout(presentersTimer);
@@ -345,11 +347,10 @@ async function confirmFinish() {
             <h1>{{ game?.name || 'Загрузка…' }}</h1>
             <span v-if="game" class="badge">{{ game.type_name || game.type_id }}</span>
             <span v-if="game?.finished" class="badge accent">завершена</span>
-            <span v-if="game" class="badge">ревизия {{ revision }}</span>
+            <ConnectionStatusBadge :status="connection" />
           </div>
           <div class="row presenter-actions">
-            <ConnectionStatusBadge :status="connection" />
-            <RouterLink class="btn small" :to="`/game/${gameId}/class`" target="_blank">Экран класса ↗</RouterLink>
+            <RouterLink class="btn small" :to="`/game/${gameId}/class`" target="_blank" rel="noopener">Экран класса ↗</RouterLink>
             <button class="btn small" @click="copyClassLink">{{ copiedLink ? 'Ссылка скопирована' : 'Копировать ссылку' }}</button>
             <button
               v-if="game && !game.finished"
@@ -362,10 +363,9 @@ async function confirmFinish() {
           </div>
         </div>
 
-        <div class="row presenter-meta" style="margin-top: 8px">
+        <div class="row presenter-meta">
           <span class="muted small">Ведущий: {{ currentUser?.display_name || currentUser?.username || '—' }}</span>
           <span v-if="currentUser?.is_creator" class="badge">создатель</span>
-          <span class="muted small">Ссылка для класса: <span class="mono break">{{ classUrl }}</span></span>
         </div>
 
         <div class="tabs">
@@ -373,7 +373,8 @@ async function confirmFinish() {
             v-for="t in tabs"
             :key="t.id"
             class="tab-btn"
-            :class="{ active: activeTab === (currentTab?.id || 'game') && activeTab === t.id }"
+            :class="{ active: currentTab?.id === t.id }"
+            :aria-pressed="currentTab?.id === t.id"
             @click="activeTab = t.id"
           >
             {{ t.title }}
@@ -413,7 +414,7 @@ async function confirmFinish() {
       <ConfirmDialog
         :open="finishConfirm"
         title="Завершить игру?"
-        message="Игра станет доступна только для просмотра: попытки, задачи и настройки нельзя будет изменять. Действие вызовет on_core_event(game.finished)."
+        message="Игра станет доступна только для просмотра: попытки, задачи и настройки нельзя будет изменять."
         confirm-label="Завершить игру"
         danger
         :busy="finishing"
@@ -422,7 +423,7 @@ async function confirmFinish() {
       />
     </template>
 
-    <div class="toasts">
+    <div class="toasts" role="status">
       <div v-for="t in toasts" :key="t.id" class="toast" :class="t.kind">{{ t.message }}</div>
     </div>
   </div>

@@ -33,6 +33,7 @@ function startPoll() {
 }
 
 async function checkAccess(silent = false) {
+  if (unmounted) return;
   if (!authState.me?.authenticated) {
     checking.value = false;
     return;
@@ -109,7 +110,8 @@ const rejected = computed(() => access.value?.request?.status === 'rejected');
 </script>
 
 <template>
-  <div class="container page">
+  <PresenterShell v-if="access?.is_presenter && authState.me?.authenticated && !notFound" :key="gameId" :game-id="gameId" />
+  <div v-else class="container page">
     <div v-if="checking && !access && !error" class="muted">Проверка доступа…</div>
 
     <template v-else-if="notFound">
@@ -121,11 +123,11 @@ const rejected = computed(() => access.value?.request?.status === 'rejected');
     </template>
 
     <template v-else-if="!authState.me?.authenticated">
-      <div class="row top" style="gap: 20px; align-items: flex-start; flex-wrap: wrap">
-        <div style="max-width: 520px; flex: 1">
+      <div class="presenter-login-layout">
+        <div>
           <LoginPanel title="Вход для ведущего" />
         </div>
-        <div class="card grow" style="min-width: 280px; max-width: 480px">
+        <div class="card">
           <h3>Доступ к панели ведущего</h3>
           <p class="muted">
             Панель ведущего требует входа. После входа, если вы ещё не являетесь ведущим этой игры, можно запросить доступ —
@@ -134,10 +136,6 @@ const rejected = computed(() => access.value?.request?.status === 'rejected');
           <RouterLink class="btn" :to="`/game/${gameId}/class`">Открыть экран класса (без входа)</RouterLink>
         </div>
       </div>
-    </template>
-
-    <template v-else-if="access?.is_presenter">
-      <PresenterShell :game-id="gameId" />
     </template>
 
     <template v-else-if="access">
@@ -186,3 +184,13 @@ const rejected = computed(() => access.value?.request?.status === 'rejected');
     </template>
   </div>
 </template>
+
+<style scoped>
+.presenter-login-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  align-items: start;
+  max-width: 940px;
+}
+</style>

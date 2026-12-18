@@ -56,11 +56,17 @@ function emitCopy(next: RegattaSettings) {
   emit('update:modelValue', JSON.parse(JSON.stringify(next)));
 }
 
-function setRoundCount(raw: any) {
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return;
-  const count = Math.min(MAX_ROUNDS, Math.max(1, Math.round(n)));
+function readNumber(event: Event, previous: number, min: number, max: number): number {
+  const input = event.target as HTMLInputElement;
+  const raw = input.valueAsNumber;
+  const value = Number.isFinite(raw) ? Math.min(max, Math.max(min, Math.round(raw))) : previous;
+  input.value = String(value);
+  return value;
+}
+
+function setRoundCount(event: Event) {
   const base = settings.value;
+  const count = readNumber(event, base.round_count, 1, MAX_ROUNDS);
   const rounds: RoundSettings[] = [];
   for (let i = 0; i < count; i += 1) {
     const existing = base.rounds[i];
@@ -77,19 +83,20 @@ function setRoundCount(raw: any) {
   emitCopy({ schema_version: 1, round_count: count, rounds });
 }
 
-function updateDuration(index: number, raw: any) {
-  const minutes = Number(raw);
-  if (!Number.isFinite(minutes)) return;
+function updateDuration(index: number, event: Event) {
   const next = normalizeSettings(JSON.parse(JSON.stringify(settings.value)));
-  next.rounds[index].duration_seconds = Math.min(86400, Math.max(1, Math.round(minutes))) * 60;
+  const round = next.rounds[index];
+  const previous = durationMinutes(round);
+  const minutes = readNumber(event, previous, 1, 1440);
+  if (minutes === previous) return;
+  round.duration_seconds = minutes * 60;
   emitCopy(next);
 }
 
-function updateMaxScore(index: number, key: 'a' | 'g' | 'l', raw: any) {
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return;
+function updateMaxScore(index: number, key: 'a' | 'g' | 'l', event: Event) {
   const next = normalizeSettings(JSON.parse(JSON.stringify(settings.value)));
-  next.rounds[index].max_scores[key] = Math.min(1000000, Math.max(0, Math.round(value)));
+  const scores = next.rounds[index].max_scores;
+  scores[key] = readNumber(event, scores[key], 0, 1000000);
   emitCopy(next);
 }
 </script>
@@ -106,7 +113,7 @@ function updateMaxScore(index: number, key: 'a' | 'g' | 'l', raw: any) {
           :max="MAX_ROUNDS"
           step="1"
           :disabled="isEdit"
-          @input="setRoundCount(($event.target as HTMLInputElement).value)"
+          @change="setRoundCount"
         />
         <span class="hint">От 1 до {{ MAX_ROUNDS }}; в каждом раунде ровно 3 задачи: А, Г, Л</span>
       </label>
@@ -125,7 +132,7 @@ function updateMaxScore(index: number, key: 'a' | 'g' | 'l', raw: any) {
               max="1440"
               step="1"
               :disabled="roundDurationLocked"
-              @input="updateDuration(index, ($event.target as HTMLInputElement).value)"
+              @change="updateDuration(index, $event)"
             />
           </label>
           <label v-for="(letter, slot) in TASK_LETTERS" :key="letter" class="field">
@@ -137,7 +144,7 @@ function updateMaxScore(index: number, key: 'a' | 'g' | 'l', raw: any) {
               max="1000000"
               step="1"
               :disabled="isEdit"
-              @input="updateMaxScore(index, TASK_KEYS[slot], ($event.target as HTMLInputElement).value)"
+              @change="updateMaxScore(index, TASK_KEYS[slot], $event)"
             />
           </label>
         </div>
@@ -167,6 +174,7 @@ function updateMaxScore(index: number, key: 'a' | 'g' | 'l', raw: any) {
   margin-bottom: 8px;
 }
 .regatta-round-grid {
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 8px;
 }
 </style>

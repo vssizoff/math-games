@@ -294,10 +294,10 @@ const materialTitle = computed(() => (selectedTask.value ? `Материалы �
             <span class="muted small">{{ selectedTask ? selectedTask.title : 'Задача не выбрана' }}</span>
           </div>
           <div>
-            <span v-if="lockStatus === 'held'" class="badge success">Блокировка у вас ({{ lockKey }})</span>
+            <span v-if="lockStatus === 'held'" class="badge success">Блокировка у вас</span>
             <span v-else-if="lockStatus === 'acquiring'" class="badge warning">Захват блокировки…</span>
             <span v-else-if="lockStatus === 'conflict'" class="badge danger">
-              Занято: {{ lockHolder?.display_name || lockHolder?.username }} (вкладка {{ lockHolder?.tab_id }}) · повторяем автоматически
+              Занято: {{ lockHolder?.display_name || lockHolder?.username }} · повторяем автоматически
             </span>
             <span v-else-if="lockStatus === 'error'" class="badge danger">{{ lockError }} · повторяем автоматически</span>
             <span v-else class="badge">Блокировка не захвачена</span>

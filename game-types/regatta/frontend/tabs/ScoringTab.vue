@@ -354,7 +354,7 @@ function formatAttemptTime(value: string): string {
         <div>
           <h2 style="margin: 0">Оценивание</h2>
           <div class="muted small">
-            Стандартные попытки ядра: команда + задача, абсолютный целый балл 0..максимум. Каждая оценка — новая попытка; последняя действующая попытка определяет результат.
+            Выберите команду и задачу, затем выставьте балл.
           </div>
         </div>
         <span v-if="!finished && !scoringTasks.some((t: any) => t.scoring_enabled)" class="badge warning">
@@ -410,11 +410,11 @@ function formatAttemptTime(value: string): string {
         <span v-if="selectedTask && selectedTeam">Текущий результат: <strong>{{ effectiveScore }}</strong></span>
       </div>
 
-      <div class="regatta-lock-row">
+      <div v-if="selectedTask && selectedTeam" class="regatta-lock-row" role="status">
         <span v-if="lockStatus === 'held'" class="badge success">Блокировка у вас</span>
         <span v-else-if="lockStatus === 'acquiring'" class="badge warning">Захват блокировки…</span>
         <span v-else-if="lockStatus === 'conflict'" class="badge danger">
-          Занято: {{ lockHolder?.display_name || lockHolder?.username }} (вкладка {{ lockHolder?.tab_id }}) · повторяем автоматически
+          Занято: {{ lockHolder?.display_name || lockHolder?.username }} · повторяем автоматически
         </span>
         <span v-else-if="lockStatus === 'error'" class="badge danger">{{ lockError }} · повторяем автоматически</span>
         <span v-else class="badge">Блокировка не захвачена</span>
@@ -423,8 +423,8 @@ function formatAttemptTime(value: string): string {
       <div v-if="scoringError" class="alert error" style="margin-bottom: 10px">{{ scoringError }}</div>
 
       <div class="regatta-score-entry">
-        <label class="field" style="max-width: 220px">
-          Абсолютный балл
+        <label class="field regatta-score-field">
+          Балл
           <input
             v-model.number="score"
             type="number"
@@ -432,7 +432,7 @@ function formatAttemptTime(value: string): string {
             :max="taskMaxScore"
             step="1"
             :disabled="!canScoreSelectedTask || submitting || finished"
-            placeholder="0…{{ taskMaxScore }}"
+            :placeholder="selectedTask ? `0–${taskMaxScore}` : '0'"
             data-testid="regatta-score-input"
             @keydown.enter.prevent="submitAttempt"
           />
@@ -459,17 +459,13 @@ function formatAttemptTime(value: string): string {
           {{ submitting ? 'Сохранение…' : 'Сохранить балл' }}
         </button>
       </div>
-      <div class="muted small" style="margin-top: 6px">
-        Повторное сохранение создаёт новую попытку (переоценка). Отменить попытку можно в списке ниже; после отмены
-        восстанавливается предыдущая действующая попытка.
-      </div>
     </section>
 
     <section v-if="selectedTask && selectedTeam" class="card">
       <div class="section-title">
         <div>
           <h2 style="margin: 0">Попытки: команда №{{ selectedTeam.number }}, {{ selectedTask.label }}</h2>
-          <div class="muted small">История общих попыток ядра (без хранения в state игры).</div>
+          <div class="muted small">В зачёт идёт последняя неотменённая попытка.</div>
         </div>
         <button class="btn small" :disabled="attemptsLoading" @click="loadAttempts">Обновить</button>
       </div>
@@ -528,14 +524,18 @@ function formatAttemptTime(value: string): string {
   flex-direction: column;
   gap: 12px;
 }
+.regatta-scoring-card > .section-title {
+  margin-bottom: 0;
+}
 .regatta-scoring-grid {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(280px, 2fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 16px;
 }
 @media (max-width: 760px) {
   .regatta-scoring-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 }
 .regatta-subhead {
@@ -554,6 +554,10 @@ function formatAttemptTime(value: string): string {
   flex-direction: column;
   align-items: center;
   min-width: 62px;
+}
+.regatta-team-buttons .btn,
+.regatta-quick-scores .btn {
+  min-width: 44px;
 }
 .regatta-task-btn small {
   font-size: 0.68em;
@@ -579,8 +583,15 @@ function formatAttemptTime(value: string): string {
   gap: 12px;
   flex-wrap: wrap;
 }
-.regatta-score-entry .regatta-quick-scores {
-  padding-bottom: 4px;
+.regatta-score-field {
+  flex: 0 1 140px;
+}
+@media (max-width: 720px) {
+  .regatta-score-entry {
+    display: grid;
+    align-items: stretch;
+    gap: 8px;
+  }
 }
 .regatta-attempt-item.cancelled {
   opacity: 0.6;

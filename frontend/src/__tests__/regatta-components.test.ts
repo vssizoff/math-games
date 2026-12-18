@@ -4,6 +4,7 @@ import { nextTick, ref } from 'vue';
 import ResultsTable from '../../../game-types/regatta/frontend/components/ResultsTable.vue';
 import ClassView from '../../../game-types/regatta/frontend/Class.vue';
 import Presenter from '../../../game-types/regatta/frontend/Presenter.vue';
+import Settings from '../../../game-types/regatta/frontend/Settings.vue';
 import ScoringTab from '../../../game-types/regatta/frontend/tabs/ScoringTab.vue';
 import { PRESENTER_CONTEXT_KEY, type PresenterContext } from '@/core/tabs/contracts';
 import { defaultRegattaSettings } from '../../../game-types/regatta/frontend/utils';
@@ -99,8 +100,10 @@ describe('ResultsTable', () => {
     expect(wrapper.findAll('.round-head').map((n) => n.text())).toEqual(['Раунд 2', 'Раунд 1']);
     const rows = wrapper.findAll('tr.team-row');
     expect(rows.map((r) => r.attributes('data-team-id'))).toEqual(['team-1', 'team-2', 'team-3']);
-    // Each team row: team cell, total cell, 6 task cells.
-    expect(rows[0].findAll('td')).toHaveLength(8);
+    // Team number is the row heading, followed by the total and six task scores.
+    expect(rows[0].get('th[scope="row"]').text()).toBe('1');
+    expect(rows[0].findAll('td')).toHaveLength(7);
+    expect(wrapper.find('.task-max').exists()).toBe(false);
     expect(rows[0].find('.total-cell').text()).toBe('10');
     // Latest round columns come first: A2, G2, L2, A1, G1, L1.
     expect(rows[0].findAll('td.score-cell')[3].text()).toBe('10');
@@ -185,9 +188,33 @@ describe('ResultsTable', () => {
     Object.defineProperty(el, 'clientWidth', { configurable: true, value: 700 });
     window.dispatchEvent(new Event('resize'));
     await nextTick();
-    const scale = Number(el.style.getPropertyValue('--table-scale'));
-    expect(scale).toBeGreaterThan(0.7);
-    expect(scale).toBeLessThanOrEqual(0.85);
+    const getFontSize = () => parseFloat(el.style.getPropertyValue('--table-font-size'));
+    expect(getFontSize()).toBeGreaterThan(19);
+
+    Object.defineProperty(el, 'clientWidth', { configurable: true, value: 320 });
+    window.dispatchEvent(new Event('resize'));
+    await nextTick();
+    expect(getFontSize()).toBe(19);
+  });
+});
+
+describe('Regatta Settings', () => {
+  it('keeps round settings while editing the count and displays the clamped value on commit', async () => {
+    const settings = defaultRegattaSettings();
+    const wrapper = mount(Settings, { props: { modelValue: settings } });
+    const input = wrapper.get<HTMLInputElement>('.regatta-settings input[type="number"]');
+
+    input.element.value = '';
+    await input.trigger('input');
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+    expect(wrapper.findAll('.regatta-round-card')).toHaveLength(4);
+
+    input.element.value = '15';
+    await input.trigger('change');
+    const updated = wrapper.emitted('update:modelValue')![0][0] as typeof settings;
+    expect(input.element.value).toBe('12');
+    expect(updated.round_count).toBe(12);
+    expect(updated.rounds.slice(0, 4)).toEqual(settings.rounds);
   });
 });
 
@@ -247,6 +274,11 @@ describe('Regatta Class', () => {
     expect(wrapper.find('[data-testid="regatta-pause-label"]').text()).toBe('Пауза');
     expect(wrapper.find('.regatta-timer').text()).toContain('0:42');
     expect(modes(wrapper)).toMatchObject({ timer: true, results: false });
+
+    await wrapper.setProps({ view: { ...pausedView, round: { ...pausedView.round, remaining_ms: 30 * 86400_000 } } });
+    const longClock = wrapper.get('[data-testid="regatta-timer"]');
+    expect(longClock.text()).toBe('720:00:00');
+    expect((longClock.element as HTMLElement).style.getPropertyValue('--clock-length')).toBe('9');
 
     const checkingView = { ...runningView, round: { ...runningView.round, status: 'checking', deadline_ms: 0 } };
     await wrapper.setProps({ view: checkingView, revision: 4 });
@@ -418,7 +450,9 @@ describe('Regatta Presenter', () => {
 
     const btn = (name: string) => wrapper.find(`[data-action="${name}"]`);
     expect(btn('start').attributes('disabled')).toBeDefined();
+    expect(btn('start').isVisible()).toBe(false);
     expect(btn('pause').attributes('disabled')).toBeUndefined();
+    expect(btn('pause').isVisible()).toBe(true);
     expect(btn('resume').attributes('disabled')).toBeDefined();
     expect(btn('finish').attributes('disabled')).toBeUndefined();
     expect(btn('publish').attributes('disabled')).toBeDefined();
@@ -431,7 +465,7 @@ describe('Regatta Presenter', () => {
 
     // Extend custom input.
     await wrapper.find('.regatta-extend-input').setValue(7);
-    await btn('extend-custom').trigger('click');
+    await wrapper.get('.regatta-custom-extension').trigger('submit');
     expect(runAction).toHaveBeenCalledWith('round.extend', { minutes: 7 });
 
     // Finish requires confirmation.

@@ -111,6 +111,7 @@ h3,
 h4 {
   margin: 0 0 0.6rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 h1 {
   font-size: 1.7rem;
@@ -127,13 +128,15 @@ p {
 }
 
 .container {
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 20px;
 }
 
 .page {
-  padding: 24px 0 64px;
+  padding-top: 20px;
+  padding-bottom: 40px;
 }
 
 .row {
@@ -156,6 +159,15 @@ p {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.stack > .card + .card {
+  margin-top: 0;
+}
+.row > *,
+.stack > *,
+.form-grid > *,
+.filters > * {
+  min-width: 0;
 }
 .muted {
   color: var(--muted);
@@ -214,6 +226,13 @@ p {
   white-space: nowrap;
   text-decoration: none;
 }
+.btn:focus-visible,
+.tab-btn:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
 .btn:hover:not(:disabled) {
   background: var(--surface-2);
   border-color: var(--accent);
@@ -262,6 +281,7 @@ p {
 
 /* ---- forms ---- */
 label.field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -282,6 +302,7 @@ input[type='file'],
 select,
 textarea {
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
   padding: 8px 10px;
@@ -309,7 +330,7 @@ textarea:disabled {
 }
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 14px;
 }
 .checkbox {
@@ -335,7 +356,8 @@ textarea:disabled {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--muted);
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .badge.accent {
   background: var(--accent-soft);
@@ -365,6 +387,7 @@ textarea:disabled {
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-size: 0.92rem;
+  overflow-wrap: anywhere;
 }
 .alert.error {
   background: var(--danger-soft);
@@ -411,6 +434,7 @@ table.table tr:last-child td {
   border-bottom: none;
 }
 .table-wrap {
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -465,10 +489,16 @@ table.table tr:last-child td {
 }
 .user-box {
   margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+.user-box > .small {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---- dialogs ---- */
@@ -484,6 +514,8 @@ table.table tr:last-child td {
   overflow-y: auto;
 }
 .modal {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--surface);
   border-radius: 14px;
   border: 1px solid var(--border);
@@ -541,6 +573,17 @@ table.table tr:last-child td {
 .presenter-title h1 {
   font-size: 1.25rem;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+.presenter-header-top > .presenter-title {
+  flex: 1 1 260px;
+}
+.presenter-actions {
+  gap: 6px;
+}
+.presenter-meta {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .tabs {
   display: flex;
@@ -632,6 +675,7 @@ table.table tr:last-child td {
   font-size: 0.9rem;
   box-shadow: var(--shadow);
   border-left: 4px solid var(--accent);
+  overflow-wrap: anywhere;
 }
 .toast.success {
   border-left-color: #35c07e;
@@ -677,6 +721,7 @@ table.table tr:last-child td {
 .markdown-body {
   line-height: 1.6;
   overflow-wrap: anywhere;
+  overflow-x: auto;
 }
 .markdown-body h1,
 .markdown-body h2,
@@ -798,13 +843,15 @@ table.table tr:last-child td {
 
 /* ---- class screen ---- */
 .class-page {
-  min-height: 100vh;
-  background: radial-gradient(circle at top left, #2a3572 0%, #151b33 55%, #101426 100%);
+  --class-gutter: clamp(8px, 1.2vw, 20px);
+  min-height: 100dvh;
+  background: #0b1224;
   color: #f3f5ff;
-  padding: 26px 18px 50px;
+  padding: var(--class-gutter);
 }
 .class-page .container {
-  max-width: 1080px;
+  max-width: none;
+  padding: 0;
 }
 .class-page a {
   color: #aab6ff;
@@ -825,6 +872,7 @@ table.table tr:last-child td {
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--surface);
+  overflow-wrap: anywhere;
 }
 .history-item + .history-item {
   margin-top: 8px;
@@ -865,7 +913,7 @@ pre.json {
 /* ---- game list ---- */
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 14px;
 }
 .game-card {
@@ -979,6 +1027,9 @@ pre.json {
     align-items: stretch;
     gap: 10px;
   }
+  .presenter-header-top > .presenter-title {
+    flex-basis: auto;
+  }
   .presenter-actions {
     width: 100%;
     gap: 6px;
@@ -1005,7 +1056,8 @@ pre.json {
     padding: 0 12px;
   }
   .page {
-    padding: 14px 0 calc(48px + env(safe-area-inset-bottom));
+    padding-top: 12px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
   }
   .card {
     padding: 14px;
@@ -1025,10 +1077,13 @@ pre.json {
 
   /* Touch-friendly controls */
   .btn {
-    min-height: 38px;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
   }
   .btn.small {
-    min-height: 34px;
+    min-height: 44px;
     padding: 6px 10px;
     font-size: 0.86rem;
   }
@@ -1055,6 +1110,9 @@ pre.json {
   }
 
   /* Header / navigation */
+  .app-header {
+    position: static;
+  }
   .app-header .inner {
     min-height: 52px;
     gap: 6px;
@@ -1082,6 +1140,12 @@ pre.json {
   }
   .user-box {
     gap: 6px;
+    margin-left: 0;
+    width: 100%;
+  }
+  .user-box > .small {
+    flex: 1;
+    overflow-wrap: anywhere;
   }
   .theme-label {
     display: none;
@@ -1108,28 +1172,23 @@ pre.json {
     overflow-wrap: anywhere;
   }
   .presenter-actions .btn {
-    min-height: 40px;
+    min-height: 44px;
   }
   .presenter-meta {
     gap: 4px 10px;
   }
   .tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    gap: 2px;
-    margin: 10px -12px 0;
-    padding: 10px 12px 2px;
-  }
-  .tabs::-webkit-scrollbar {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 84px), 1fr));
+    gap: 4px;
+    margin-top: 8px;
+    padding-top: 8px;
   }
   .tab-btn {
-    flex: none;
-    white-space: nowrap;
-    min-height: 40px;
-    padding: 8px 13px;
+    overflow-wrap: anywhere;
+    min-height: 44px;
+    padding: 6px 3px;
+    font-size: 0.9rem;
   }
 
   /* Inline-width controls inside cards use the full row on phones */
@@ -1138,25 +1197,18 @@ pre.json {
     flex: 1 1 100%;
     max-width: 100% !important;
   }
-  .page .row.top > * {
-    max-width: 100% !important;
-  }
-
-  /* Dialogs become full-screen sheets */
+  /* Keep short dialogs compact and let long dialogs scroll. */
   .modal-backdrop {
-    padding: 0;
-    align-items: stretch;
+    padding: 12px;
+    align-items: flex-start;
   }
   .modal,
   .modal.wide,
   .modal.xwide {
     max-width: none;
     width: 100%;
-    min-height: 100dvh;
-    border-radius: 0;
-    border: none;
-    box-shadow: none;
-    padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+    border-radius: 12px;
+    padding: 14px;
   }
   .modal-header .btn {
     min-width: 40px;
@@ -1167,7 +1219,7 @@ pre.json {
     bottom: 0;
     z-index: 5;
     margin: 16px -14px -14px;
-    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    padding: 10px 14px max(10px, env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 1px solid var(--border);
     justify-content: stretch;
@@ -1232,9 +1284,6 @@ pre.json {
     right: 10px;
     bottom: calc(10px + env(safe-area-inset-bottom));
     max-width: none;
-  }
-  .class-page {
-    padding: 16px 10px 36px;
   }
   .class-shell {
     padding: 16px;

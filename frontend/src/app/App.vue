@@ -8,9 +8,9 @@ const route = useRoute();
 <template>
   <RouterView v-slot="{ Component }">
     <template v-if="Component">
-      <component :is="Component" v-if="route.meta.plain" />
+      <component :is="Component" v-if="route.meta.plain" :key="route.path" />
       <AppShell v-else>
-        <component :is="Component" />
+        <component :is="Component" :key="route.path" />
       </AppShell>
     </template>
   </RouterView>

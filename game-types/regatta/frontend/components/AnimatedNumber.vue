@@ -31,7 +31,8 @@ const chars = computed(() => Array.from(text.value));
 .digit-slot {
   position: relative;
   display: inline-block;
-  min-width: 0.58em;
+  width: var(--digit-width, auto);
+  min-width: var(--digit-width, 0.58em);
   text-align: center;
   overflow: hidden;
   vertical-align: bottom;

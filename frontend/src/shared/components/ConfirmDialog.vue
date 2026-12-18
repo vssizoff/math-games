@@ -26,8 +26,8 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="emit('cancel')">
-    <div class="modal" role="dialog" aria-modal="true">
+  <div v-if="open" class="modal-backdrop" @click.self="!busy && emit('cancel')">
+    <div class="modal" role="dialog" aria-modal="true" :aria-label="title">
       <div class="modal-header">
         <h3>{{ title }}</h3>
       </div>

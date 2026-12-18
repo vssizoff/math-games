@@ -52,6 +52,7 @@ const nextRound = computed<number | null>(() => {
 });
 const remainingMs = computed(() => computeRemainingMs(view.value, now.value, fetchedAt.value));
 const expired = computed(() => status.value === 'checking' || (status.value === 'running' && remainingMs.value <= 0));
+const pausedOrChecking = computed(() => status.value === 'paused' || expired.value);
 const timeText = computed(() => formatClockFromMs(remainingMs.value));
 const publishedRounds = computed<any[]>(() => viewArray<any>(view.value.published_rounds));
 
@@ -79,8 +80,12 @@ const actions = computed<Record<string, any>>(() => {
 const actionBusy = ref('');
 const actionError = ref('');
 
+function available(type: string): boolean {
+  return !finished.value && actions.value[type]?.enabled === true;
+}
+
 function enabled(type: string): boolean {
-  return !finished.value && !actionBusy.value && actions.value[type]?.enabled === true;
+  return !actionBusy.value && available(type);
 }
 
 const startAction = computed<{ type: string; label: string }>(() => {
@@ -90,6 +95,8 @@ const startAction = computed<{ type: string; label: string }>(() => {
   return { type: 'round.start', label: 'Начать раунд' };
 });
 
+const hasRoundActions = computed(() => [startAction.value.type, 'round.pause', 'round.resume', 'round.finish', 'round.publish_results'].some(available));
+
 async function act(type: string, payload: Record<string, any> = {}) {
   actionError.value = '';
   if (!enabled(type)) return;
@@ -98,7 +105,6 @@ async function act(type: string, payload: Record<string, any> = {}) {
     await ctx.runAction(type, payload);
     if (type === 'round.publish_results') ctx.notify('success', 'Результаты раунда опубликованы');
     if (type === 'round.finish') ctx.notify('info', 'Раунд передан на проверку');
-    await ctx.refreshView();
   } catch (e) {
     actionError.value = errorMessage(e);
     ctx.notify('error', actionError.value);
@@ -130,45 +136,41 @@ function extendCustom() {
     <div v-if="ctx.runtimeError.value" class="alert error">
       Ошибка runtime игры: {{ ctx.runtimeError.value }}. Откройте вкладку «Состояние», чтобы пересоздать runtime или исправить state.
     </div>
-    <div v-if="game?.finished" class="alert info">
+    <div v-if="finished" class="alert info">
       Игра завершена — изменения недоступны, экран класса показывает итоговые результаты.
     </div>
 
     <section class="card regatta-control-card">
-      <div class="section-title">
+      <div class="section-title regatta-control-heading">
         <div>
           <h2 style="margin: 0">Ход регаты</h2>
           <div class="muted small">
-            Раунд {{ currentRound || '—' }} из {{ roundCount }} · {{ statusLabel }}
+            {{ currentRound ? `Раунд ${currentRound} из ${roundCount}` : `Раундов: ${roundCount}` }}
           </div>
         </div>
-        <div class="row" style="align-items: center; gap: 12px">
-          <span class="badge" :class="status === 'running' ? 'success' : status === 'published' ? 'accent' : ''">
-            {{ statusLabel }}
+        <div v-if="!finished" class="row regatta-control-status">
+          <span class="badge" :class="pausedOrChecking ? 'warning' : status === 'running' ? 'success' : status === 'published' ? 'accent' : ''">
+            {{ expired ? 'Проверка' : statusLabel }}
           </span>
-          <span v-if="status === 'running' || status === 'paused'" class="regatta-presenter-clock">
-            <template v-if="expired">Время вышло</template>
-            <template v-else>
-              <AnimatedNumber :value="timeText" />
-              <span v-if="status === 'paused'" class="regatta-pause-chip">Пауза</span>
-            </template>
+          <span v-if="expired" class="time-out-text">Время вышло</span>
+          <span v-else-if="status === 'running' || status === 'paused'" class="regatta-presenter-clock">
+            <AnimatedNumber :value="timeText" />
           </span>
-          <span v-else-if="status === 'checking'" class="regatta-presenter-clock time-out-text">Время вышло</span>
         </div>
       </div>
 
-      <div class="regatta-round-meta">
+      <div v-if="round && !finished" class="regatta-round-meta">
         <span>Длительность: {{ Math.round(Number(round?.duration_seconds || 0) / 60) }} мин</span>
         <span v-if="Number(round?.added_seconds || 0) > 0">
           Добавлено: {{ Math.round(Number(round.added_seconds) / 60) }} мин
         </span>
-        <span v-if="round">Статус раунда: {{ round.status }}</span>
       </div>
 
-      <div v-if="actionError" class="alert error" style="margin-bottom: 12px">{{ actionError }}</div>
+      <div v-if="actionError" class="alert error" role="alert">{{ actionError }}</div>
 
-      <div class="regatta-action-row">
+      <div v-show="hasRoundActions" class="regatta-action-row">
         <button
+          v-show="available(startAction.type)"
           class="btn primary"
           data-action="start"
           :disabled="!enabled(startAction.type)"
@@ -176,13 +178,14 @@ function extendCustom() {
         >
           {{ actionBusy === startAction.type ? 'Запуск…' : startAction.label }}
         </button>
-        <button class="btn" data-action="pause" :disabled="!enabled('round.pause')" @click="act('round.pause')">
+        <button v-show="available('round.pause')" class="btn" data-action="pause" :disabled="!enabled('round.pause')" @click="act('round.pause')">
           Пауза
         </button>
-        <button class="btn" data-action="resume" :disabled="!enabled('round.resume')" @click="act('round.resume')">
+        <button v-show="available('round.resume')" class="btn primary" data-action="resume" :disabled="!enabled('round.resume')" @click="act('round.resume')">
           Продолжить
         </button>
         <button
+          v-show="available('round.finish')"
           class="btn danger"
           data-action="finish"
           :disabled="!enabled('round.finish')"
@@ -191,6 +194,7 @@ function extendCustom() {
           Завершить раунд
         </button>
         <button
+          v-show="available('round.publish_results')"
           class="btn primary"
           data-action="publish"
           :disabled="!enabled('round.publish_results')"
@@ -200,36 +204,33 @@ function extendCustom() {
         </button>
       </div>
 
-      <div class="regatta-extend-row">
-        <span class="muted small">Продлить время:</span>
-        <button class="btn small" data-action="extend-1" :disabled="!enabled('round.extend')" @click="extendBy(1)">+1 мин</button>
-        <button class="btn small" data-action="extend-2" :disabled="!enabled('round.extend')" @click="extendBy(2)">+2 мин</button>
-        <button class="btn small" data-action="extend-5" :disabled="!enabled('round.extend')" @click="extendBy(5)">+5 мин</button>
-        <input
-          v-model.number="extendMinutes"
-          class="regatta-extend-input"
-          type="number"
-          min="1"
-          max="1440"
-          step="1"
-          :disabled="!enabled('round.extend')"
-          aria-label="Минут продления"
-        />
-        <button class="btn small" data-action="extend-custom" :disabled="!enabled('round.extend')" @click="extendCustom">
-          Продлить на минуты
-        </button>
+      <div v-show="available('round.extend')" class="regatta-extend-row">
+        <div class="muted small">Продлить время</div>
+        <div class="row regatta-extension-options">
+          <button class="btn small" data-action="extend-1" :disabled="!enabled('round.extend')" @click="extendBy(1)">+1 мин</button>
+          <button class="btn small" data-action="extend-2" :disabled="!enabled('round.extend')" @click="extendBy(2)">+2 мин</button>
+          <button class="btn small" data-action="extend-5" :disabled="!enabled('round.extend')" @click="extendBy(5)">+5 мин</button>
+          <form class="regatta-custom-extension" @submit.prevent="extendCustom">
+            <input
+              v-model.number="extendMinutes"
+              class="regatta-extend-input"
+              type="number"
+              min="1"
+              max="1440"
+              step="1"
+              :disabled="!enabled('round.extend')"
+              aria-label="Минут продления"
+            />
+            <button type="submit" class="btn small" data-action="extend-custom" :disabled="!enabled('round.extend')">Добавить минуты</button>
+          </form>
+        </div>
       </div>
-
-      <div v-if="finished" class="alert info" style="margin-top: 12px">Игра завершена.</div>
     </section>
 
     <section v-if="publishedRounds.length > 0" class="card">
       <div class="section-title">
         <div>
           <h2 style="margin: 0">{{ view.all_published ? 'Итоговая таблица' : 'Опубликованные результаты' }}</h2>
-          <div class="muted small">
-            Только опубликованные раунды; изменения баллов вносятся на вкладке «Оценивание» и сразу обновляют таблицу.
-          </div>
         </div>
       </div>
       <ResultsTable :view="view" compact />
@@ -252,7 +253,13 @@ function extendCustom() {
 .regatta-control-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+.regatta-control-heading {
+  margin-bottom: 0;
+}
+.regatta-control-status {
+  gap: 6px 10px;
 }
 .regatta-presenter-clock {
   font-size: 2rem;
@@ -262,19 +269,9 @@ function extendCustom() {
   align-items: center;
   gap: 10px;
 }
-.regatta-pause-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(251, 191, 36, 0.5);
-  background: rgba(180, 83, 9, 0.15);
-  color: #fde68a;
-  font-size: 0.55em;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
 .time-out-text {
-  color: #ef4444;
-  font-size: 1.35rem;
+  color: var(--danger-text);
+  font-weight: 700;
 }
 .regatta-round-meta {
   display: flex;
@@ -284,14 +281,34 @@ function extendCustom() {
   font-size: 0.82rem;
 }
 .regatta-action-row,
-.regatta-extend-row {
+.regatta-custom-extension {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
+.regatta-extend-row {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.regatta-extension-options {
+  gap: 6px;
+}
 .regatta-extend-input {
-  width: 86px;
-  min-width: 86px;
+  width: 76px;
+}
+@media (max-width: 720px) {
+  .regatta-action-row > .btn,
+  .regatta-extension-options > .btn {
+    flex: 1 1 auto;
+  }
+  .regatta-custom-extension {
+    flex: 1 1 100%;
+  }
+  .regatta-custom-extension > .btn {
+    flex: 1;
+  }
 }
 </style>
